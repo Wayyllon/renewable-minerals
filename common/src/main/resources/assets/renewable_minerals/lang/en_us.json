@@ -1,8 +1,8 @@
 {
   "block.renewable_minerals.geocycler": "Geocycler",
   "container.renewable_minerals.geocycler": "Geocycler",
-  "container.renewable_minerals.geocycler.charge": "Stored charge: %s of %s operations left",
-  "container.renewable_minerals.geocycler.no_charge": "No additive charge stored",
+  "container.renewable_minerals.geocycler.charge": "%s: %s/%s operations",
+  "container.renewable_minerals.geocycler.no_charge": "No additive charge",
   "container.renewable_minerals.geocycler.additive": "Additive: %sx %s",
   "container.renewable_minerals.geocycler.additive_uses": "One charge lasts %s operation(s)",
   "container.renewable_minerals.geocycler.no_additive": "No additive needed",

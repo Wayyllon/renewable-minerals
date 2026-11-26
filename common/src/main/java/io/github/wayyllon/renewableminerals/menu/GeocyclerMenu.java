@@ -7,6 +7,7 @@ import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipes;
 import io.github.wayyllon.renewableminerals.registry.RMContent;
 import java.util.List;
 import java.util.function.Predicate;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Container;
 import net.minecraft.world.SimpleContainer;
@@ -16,17 +17,20 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
 
 public class GeocyclerMenu extends AbstractContainerMenu {
-    // Slot positions (also used by the screen to draw slot frames)
-    public static final int INPUT_X = 12, INPUT_Y = 17;
-    public static final int FUEL_X = 12, FUEL_Y = 53;
-    public static final int ADDITIVE_X = 36, ADDITIVE_Y = 53;
-    public static final int OUTPUT_X = 96, OUTPUT_Y = 53;
-    public static final int INVENTORY_Y = 104;
+    // Slot positions (also used by the screen to draw slot frames and to place the plus, arrow, flame and gauge).
+    // Layout: [input] + [additive] on the top row; the arrow runs down from the input to the output; the fuel slot
+    // (flame above it) sits under the additive, beside the output.
+    public static final int INPUT_X = 8, INPUT_Y = 20;
+    public static final int ADDITIVE_X = 38, ADDITIVE_Y = 20;
+    public static final int OUTPUT_X = 8, OUTPUT_Y = 65;
+    public static final int FUEL_X = 38, FUEL_Y = 65;
+    public static final int INVENTORY_Y = 108;
 
     private static final int INV_START = GeocyclerBlockEntity.SLOT_COUNT;
     private static final int HOTBAR_START = INV_START + 27;
@@ -176,6 +180,12 @@ public class GeocyclerMenu extends AbstractContainerMenu {
 
     public int getChargeMax() {
         return this.data.get(GeocyclerBlockEntity.DATA_CHARGE_MAX);
+    }
+
+    /** The item the stored charge was made from (empty when there is no charge). */
+    public ItemStack getChargeItem() {
+        Item item = BuiltInRegistries.ITEM.byId(this.data.get(GeocyclerBlockEntity.DATA_CHARGE_ITEM));
+        return this.getChargeMax() > 0 ? new ItemStack(item) : ItemStack.EMPTY;
     }
 
     public GeocyclerStatus getStatus() {

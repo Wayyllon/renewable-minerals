@@ -10,6 +10,7 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -50,7 +51,9 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     public static final int DATA_SELECTED_RECIPE = 6;
     public static final int DATA_ACTIVE_RECIPE = 7;
     public static final int DATA_STATUS = 8;
-    public static final int DATA_COUNT = 9;
+    /** Raw item-registry id of the stored charge's item (0 = air when there is no charge); used for the gauge tooltip. */
+    public static final int DATA_CHARGE_ITEM = 9;
+    public static final int DATA_COUNT = 10;
 
     private static final int[] SLOTS_TOP = {SLOT_INPUT};
     private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_ADDITIVE, SLOT_FUEL};
@@ -94,6 +97,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
                 case DATA_SELECTED_RECIPE -> GeocyclingRecipes.indexOf(be.level, be.getSelectedRecipeHolder());
                 case DATA_ACTIVE_RECIPE -> GeocyclingRecipes.indexOf(be.level, be.resolveRecipe());
                 case DATA_STATUS -> be.status.ordinal();
+                case DATA_CHARGE_ITEM -> BuiltInRegistries.ITEM.getId(be.chargeItem.getItem());
                 default -> 0;
             };
         }
