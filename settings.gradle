@@ -1,0 +1,29 @@
+pluginManagement {
+    repositories {
+        gradlePluginPortal()
+        mavenCentral()
+        exclusiveContent {
+            forRepository {
+                maven {
+                    name = 'Fabric'
+                    url = uri('https://maven.fabricmc.net')
+                }
+            }
+            filter {
+                includeGroupAndSubgroups('net.fabricmc')
+            }
+        }
+    }
+}
+
+plugins {
+    // Provisions the Java 25 toolchain if it is not installed locally
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+rootProject.name = 'renewable-minerals'
+includeBuild('build-logic')
+include('common')
+include('fabric')
+include('neoforge')
+// A classic Forge module can be added later as ':forge' using the same multiloader-loader convention plugin.

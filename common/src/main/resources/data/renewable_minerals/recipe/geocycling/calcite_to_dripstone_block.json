@@ -1,0 +1,21 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:calcite",
+  "additive": {
+    "ingredient": {
+      "item": "minecraft:potion",
+      "potion_contents": {
+        "potions": "minecraft:water"
+      }
+    },
+    "count": 1,
+    "uses": 4,
+    "remainder": {
+      "id": "minecraft:glass_bottle"
+    }
+  },
+  "result": {
+    "id": "minecraft:dripstone_block"
+  },
+  "processing_time": 200
+}

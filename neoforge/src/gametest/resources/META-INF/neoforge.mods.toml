@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All-Rights-Reserved"
+
+[[mods]]
+modId = "renewable_minerals_gametest"
+version = "1.0.0"
+displayName = "Renewable Minerals Game Tests"
+description = '''Game tests for Renewable Minerals (development only).'''
+
+[[dependencies.renewable_minerals_gametest]]
+modId = "renewable_minerals"
+type = "required"
+versionRange = "*"
+ordering = "AFTER"
+side = "BOTH"

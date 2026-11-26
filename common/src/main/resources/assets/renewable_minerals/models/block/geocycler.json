@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/orientable",
+  "textures": {
+    "front": "renewable_minerals:block/geocycler_front",
+    "side": "renewable_minerals:block/geocycler_side",
+    "top": "renewable_minerals:block/geocycler_top"
+  }
+}

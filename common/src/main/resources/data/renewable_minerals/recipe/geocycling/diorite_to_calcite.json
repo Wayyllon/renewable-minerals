@@ -1,0 +1,15 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:diorite",
+  "additive": {
+    "ingredient": {
+      "item": "minecraft:bone_meal"
+    },
+    "count": 1,
+    "uses": 1
+  },
+  "result": {
+    "id": "minecraft:calcite"
+  },
+  "processing_time": 200
+}

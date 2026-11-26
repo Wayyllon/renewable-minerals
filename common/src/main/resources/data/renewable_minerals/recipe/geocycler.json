@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "I": "minecraft:iron_ingot",
+    "G": "minecraft:grindstone",
+    "S": "minecraft:stonecutter",
+    "B": "minecraft:smooth_stone"
+  },
+  "pattern": [
+    "IGI",
+    "ISI",
+    "BBB"
+  ],
+  "result": {
+    "id": "renewable_minerals:geocycler"
+  }
+}

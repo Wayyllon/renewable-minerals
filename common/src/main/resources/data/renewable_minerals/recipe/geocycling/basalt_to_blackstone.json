@@ -1,0 +1,8 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:basalt",
+  "result": {
+    "id": "minecraft:blackstone"
+  },
+  "processing_time": 200
+}

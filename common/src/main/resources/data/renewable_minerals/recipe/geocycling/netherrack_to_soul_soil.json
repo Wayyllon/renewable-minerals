@@ -1,0 +1,21 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:netherrack",
+  "additive": {
+    "ingredient": {
+      "item": "minecraft:potion",
+      "potion_contents": {
+        "potions": "minecraft:water"
+      }
+    },
+    "count": 1,
+    "uses": 4,
+    "remainder": {
+      "id": "minecraft:glass_bottle"
+    }
+  },
+  "result": {
+    "id": "minecraft:soul_soil"
+  },
+  "processing_time": 200
+}

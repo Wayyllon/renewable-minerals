@@ -1,0 +1,15 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:blackstone",
+  "additive": {
+    "ingredient": {
+      "item": "minecraft:gold_nugget"
+    },
+    "count": 4,
+    "uses": 1
+  },
+  "result": {
+    "id": "minecraft:gilded_blackstone"
+  },
+  "processing_time": 200
+}

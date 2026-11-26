@@ -1,0 +1,15 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:basalt",
+  "additive": {
+    "ingredient": {
+      "item": "minecraft:gunpowder"
+    },
+    "count": 1,
+    "uses": 1
+  },
+  "result": {
+    "id": "minecraft:sulfur"
+  },
+  "processing_time": 200
+}

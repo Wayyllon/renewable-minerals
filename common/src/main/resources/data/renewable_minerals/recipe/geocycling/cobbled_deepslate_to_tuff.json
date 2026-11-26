@@ -1,0 +1,8 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:cobbled_deepslate",
+  "result": {
+    "id": "minecraft:tuff"
+  },
+  "processing_time": 200
+}

@@ -1,0 +1,8 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:cobblestone",
+  "result": {
+    "id": "minecraft:diorite"
+  },
+  "processing_time": 200
+}

@@ -1,0 +1,8 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:soul_soil",
+  "result": {
+    "id": "minecraft:soul_sand"
+  },
+  "processing_time": 200
+}

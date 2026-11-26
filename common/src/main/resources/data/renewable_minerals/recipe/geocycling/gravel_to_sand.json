@@ -1,0 +1,8 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:gravel",
+  "result": {
+    "id": "minecraft:sand"
+  },
+  "processing_time": 200
+}

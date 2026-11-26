@@ -1,0 +1,16 @@
+{
+    "schemaVersion": 1,
+    "id": "renewable_minerals_gametest",
+    "version": "1.0.0",
+    "name": "Renewable Minerals Game Tests",
+    "environment": "*",
+    "entrypoints": {
+        "fabric-gametest": [
+            "io.github.wayyllon.renewableminerals.fabric.gametest.RenewableMineralsFabricGameTests"
+        ]
+    },
+    "depends": {
+        "renewable_minerals": "*",
+        "fabric-gametest-api-v1": "*"
+    }
+}
