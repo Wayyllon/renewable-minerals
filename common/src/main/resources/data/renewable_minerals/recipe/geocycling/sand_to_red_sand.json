@@ -2,9 +2,7 @@
   "type": "renewable_minerals:geocycling",
   "input": "minecraft:sand",
   "additive": {
-    "ingredient": {
-      "item": "minecraft:red_dye"
-    },
+    "ingredient": "minecraft:red_dye",
     "count": 1,
     "uses": 4
   },

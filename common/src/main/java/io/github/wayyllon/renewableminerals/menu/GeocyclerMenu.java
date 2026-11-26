@@ -26,7 +26,6 @@ public class GeocyclerMenu extends AbstractContainerMenu {
     public static final int FUEL_X = 12, FUEL_Y = 53;
     public static final int ADDITIVE_X = 36, ADDITIVE_Y = 53;
     public static final int OUTPUT_X = 96, OUTPUT_Y = 53;
-    public static final int BYPRODUCT_X = 124, BYPRODUCT_Y = 53;
     public static final int INVENTORY_Y = 104;
 
     private static final int INV_START = GeocyclerBlockEntity.SLOT_COUNT;
@@ -56,7 +55,6 @@ public class GeocyclerMenu extends AbstractContainerMenu {
                 stack -> GeocyclingRecipes.isAdditive(this.level, stack)));
         this.addSlot(new FilteredSlot(container, GeocyclerBlockEntity.SLOT_FUEL, FUEL_X, FUEL_Y, GeocyclerBlockEntity::isFuel));
         this.addSlot(new FilteredSlot(container, GeocyclerBlockEntity.SLOT_OUTPUT, OUTPUT_X, OUTPUT_Y, stack -> false));
-        this.addSlot(new FilteredSlot(container, GeocyclerBlockEntity.SLOT_BYPRODUCT, BYPRODUCT_X, BYPRODUCT_Y, stack -> false));
         this.addStandardInventorySlots(inventory, 8, INVENTORY_Y);
         this.addDataSlots(data);
     }
@@ -91,7 +89,7 @@ public class GeocyclerMenu extends AbstractContainerMenu {
         ItemStack stack = slot.getItem();
         copy = stack.copy();
         if (slotIndex < INV_START) {
-            boolean output = slotIndex == GeocyclerBlockEntity.SLOT_OUTPUT || slotIndex == GeocyclerBlockEntity.SLOT_BYPRODUCT;
+            boolean output = slotIndex == GeocyclerBlockEntity.SLOT_OUTPUT;
             if (!this.moveItemStackTo(stack, INV_START, INV_END, output)) {
                 return ItemStack.EMPTY;
             }

@@ -9,7 +9,7 @@ public enum GeocyclerStatus {
     NO_ADDITIVE("no_additive"),
     NO_FUEL("no_fuel"),
     OUTPUT_BLOCKED("output_blocked"),
-    BYPRODUCT_BLOCKED("byproduct_blocked");
+    ADDITIVE_BLOCKED("additive_blocked");
 
     private final String key;
 

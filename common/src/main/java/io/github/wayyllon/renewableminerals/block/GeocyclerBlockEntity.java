@@ -39,8 +39,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     public static final int SLOT_ADDITIVE = 1;
     public static final int SLOT_FUEL = 2;
     public static final int SLOT_OUTPUT = 3;
-    public static final int SLOT_BYPRODUCT = 4;
-    public static final int SLOT_COUNT = 5;
+    public static final int SLOT_COUNT = 4;
 
     public static final int DATA_LIT_TIME = 0;
     public static final int DATA_LIT_DURATION = 1;
@@ -54,7 +53,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     public static final int DATA_COUNT = 9;
 
     private static final int[] SLOTS_TOP = {SLOT_INPUT};
-    private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_BYPRODUCT, SLOT_FUEL};
+    private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_ADDITIVE, SLOT_FUEL};
     private static final int[] SLOTS_BACK = {SLOT_FUEL};
     private static final int[] SLOTS_SIDE = {SLOT_ADDITIVE};
     private static final int[] SLOTS_NONE = {};
@@ -233,9 +232,9 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
             if (!a.test(slot) || slot.getCount() < a.count()) {
                 return GeocyclerStatus.NO_ADDITIVE;
             }
-            if (a.remainder().isPresent()
-                    && !canMerge(this.items.get(SLOT_BYPRODUCT), a.remainder().get().create(), this.getMaxStackSize())) {
-                return GeocyclerStatus.BYPRODUCT_BLOCKED;
+            // The remainder replaces the consumed additive in its slot, so that slot has to end up empty.
+            if (a.remainder().isPresent() && slot.getCount() != a.count()) {
+                return GeocyclerStatus.ADDITIVE_BLOCKED;
             }
         }
         return GeocyclerStatus.RUNNING;
@@ -253,20 +252,15 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         }
         GeocyclingAdditive additive = optional.get();
         ItemStack slot = this.items.get(SLOT_ADDITIVE);
-        // checkCanProcess guarantees there are enough items and room for the remainder.
+        // checkCanProcess guarantees there are enough items, and exactly `count` of them if there is a remainder.
         this.chargeItem = slot.copyWithCount(1);
         slot.shrink(additive.count());
         this.chargeUses = additive.uses();
         this.chargeMax = additive.uses();
-        additive.remainder().ifPresent(template -> {
-            ItemStack byproduct = this.items.get(SLOT_BYPRODUCT);
-            ItemStack remainder = template.create();
-            if (byproduct.isEmpty()) {
-                this.items.set(SLOT_BYPRODUCT, remainder);
-            } else {
-                byproduct.grow(remainder.getCount());
-            }
-        });
+        if (additive.remainder().isPresent() && slot.isEmpty()) {
+            // Like a lava bucket in a furnace: the empty container stays in the slot it came from.
+            this.items.set(SLOT_ADDITIVE, additive.remainder().get().create());
+        }
         return true;
     }
 
@@ -517,7 +511,9 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
             return false;
         }
         return switch (slot) {
-            case SLOT_OUTPUT, SLOT_BYPRODUCT -> true;
+            case SLOT_OUTPUT -> true;
+            // Leftovers such as empty buckets, but never a usable additive
+            case SLOT_ADDITIVE -> !GeocyclingRecipes.isAdditive(this.level, stack);
             case SLOT_FUEL -> stack.is(ItemTags.FURNACE_FUEL_BOTTOM_TAKEABLE);
             default -> false;
         };

@@ -14,17 +14,18 @@ B B B
 
 ## Using the Geocycler
 
-- Slots: **input**, **additive**, **fuel**, **output** and **byproduct**. Byproducts are returned containers, such as
-  glass bottles.
+- Slots: **input**, **additive**, **fuel** and **output**.
 - Any vanilla furnace fuel works. Burn time comes from the item's `minecraft:cooking_fuel` component. Fuel is only
   burnt when there is work to do. A lava bucket leaves an empty bucket behind.
 - When an input item has more than one recipe, pick one with the recipe buttons, as on a stonecutter. The choice is
   saved in the block. An input with exactly one recipe runs on its own. The machine only runs the selected recipe. If
-  something is missing (additive, fuel, output space or byproduct space), it stalls and shows the reason. It never
+  something is missing (additive, fuel or output space), it stalls and shows the reason. It never
   falls back to another recipe.
 - **Additive charges:** when a recipe needs an additive and no matching charge is stored, the machine takes `count`
-  items from the additive slot and puts any remainder (e.g. a glass bottle) in the byproduct slot. That charge then
-  lasts `uses` operations. The GUI shows the charge as `uses left/total`. The charge is saved in the block, but it is
+  items from the additive slot. A recipe's remainder (an empty bucket for water) is left in the additive slot, just
+  like a lava bucket leaves an empty bucket in a furnace's fuel slot. Take it out by hand or with a hopper below; until
+  then it blocks the next additive. That charge then lasts `uses` operations, e.g. one water bucket processes a
+  full stack of 64. The GUI shows the charge as `uses left/total`. The charge is saved in the block, but it is
   lost when the block is broken.
 - The comparator output shows how full the input slot is.
 
@@ -35,7 +36,7 @@ B B B
 | Top           | insert → input                                                        |
 | Back          | insert → fuel (fuels only)                                            |
 | Left / Right  | insert → additive (only items that are an additive of some recipe)    |
-| Bottom        | extract ← output, byproduct, and empty buckets left in the fuel slot  |
+| Bottom        | extract ← output, and empty buckets in the additive or fuel slot      |
 | Front         | none                                                                  |
 
 ## Recipes (`renewable_minerals:geocycling`, 200 ticks, 1 input → 1 output)
@@ -48,19 +49,19 @@ B B B
 | Cobblestone       | –                                                | Granite            |
 | Cobblestone       | –                                                | Cobbled Deepslate  |
 | Gravel            | –                                                | Sand               |
-| Gravel            | Water Bottle (1, 4) → Glass Bottle               | Dirt               |
+| Gravel            | Water Bucket (1, 64) → Bucket                    | Dirt               |
 | Sand              | Red Dye (1, 4)                                   | Red Sand           |
-| Sand              | Water Bottle (1, 4) → Glass Bottle               | Clay               |
-| Red Sand          | Water Bottle (1, 4) → Glass Bottle               | Clay               |
+| Sand              | Water Bucket (1, 64) → Bucket                    | Clay               |
+| Red Sand          | Water Bucket (1, 64) → Bucket                    | Clay               |
 | Diorite           | Bone Meal (1, 1)                                 | Calcite            |
-| Calcite           | Water Bottle (1, 4) → Glass Bottle               | Dripstone Block    |
+| Calcite           | Water Bucket (1, 64) → Bucket                    | Dripstone Block    |
 | Cobbled Deepslate | –                                                | Tuff               |
 | Basalt            | –                                                | Blackstone         |
 | Basalt            | Gunpowder (1, 1)                                 | Sulfur             |
 | Sulfur            | Redstone Dust (1, 1)                             | Cinnabar           |
 | Blackstone        | –                                                | Netherrack         |
 | Blackstone        | Gold Nugget (4, 1)                               | Gilded Blackstone  |
-| Netherrack        | Water Bottle (1, 4) → Glass Bottle               | Soul Soil          |
+| Netherrack        | Water Bucket (1, 64) → Bucket                    | Soul Soil          |
 | Soul Soil         | –                                                | Soul Sand          |
 
 ### Recipe format
@@ -70,19 +71,20 @@ B B B
   "type": "renewable_minerals:geocycling",
   "input": "minecraft:gravel",
   "additive": {
-    "ingredient": { "item": "minecraft:potion", "potion_contents": { "potions": "minecraft:water" } },
+    "ingredient": "minecraft:water_bucket",
     "count": 1,
-    "uses": 4,
-    "remainder": { "id": "minecraft:glass_bottle" }
+    "uses": 64,
+    "remainder": { "id": "minecraft:bucket" }
   },
   "result": { "id": "minecraft:dirt" },
   "processing_time": 200
 }
 ```
 
-`additive` is optional. Inside it, `count` and `uses` default to 1, and `remainder` is optional. `processing_time`
-defaults to 200. `additive.ingredient` uses the same item + `potion_contents` format as vanilla brewing recipes, so
-the ingredient above matches only water bottles.
+`additive` is optional. Inside it, `ingredient` is a vanilla ingredient (an item id, a list or a `#tag`), `count` and
+`uses` default to 1, and `remainder` is optional. The remainder replaces the consumed additive in the additive slot, so
+if the slot would not be empty after taking `count` items (a stacked additive with a remainder), the machine stalls
+instead of losing items. `processing_time` defaults to 200.
 
 ## Building
 

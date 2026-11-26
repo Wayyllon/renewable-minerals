@@ -2,9 +2,7 @@
   "type": "renewable_minerals:geocycling",
   "input": "minecraft:diorite",
   "additive": {
-    "ingredient": {
-      "item": "minecraft:bone_meal"
-    },
+    "ingredient": "minecraft:bone_meal",
     "count": 1,
     "uses": 1
   },

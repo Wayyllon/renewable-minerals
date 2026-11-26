@@ -4,6 +4,7 @@ import io.github.wayyllon.renewableminerals.block.GeocyclerBlock;
 import io.github.wayyllon.renewableminerals.block.GeocyclerBlockEntity;
 import io.github.wayyllon.renewableminerals.block.GeocyclerStatus;
 import io.github.wayyllon.renewableminerals.menu.GeocyclerMenu;
+import io.github.wayyllon.renewableminerals.recipe.GeocyclingAdditive;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipe;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipes;
 import io.github.wayyllon.renewableminerals.registry.RMContent;
@@ -30,8 +31,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionContents;
-import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Block;
@@ -47,6 +46,9 @@ import net.minecraft.world.level.storage.TagValueOutput;
  * framework glue. The machine is ticked synchronously so the tests are fast and deterministic.
  */
 public final class GeocyclerTests {
+    public static final List<String> WATER_RECIPES = List.of(
+            "gravel_to_dirt", "sand_to_clay", "red_sand_to_clay", "calcite_to_dripstone_block", "netherrack_to_soul_soil");
+
     public static final List<String> SHIPPED_RECIPES = List.of(
             "cobblestone_to_gravel", "cobblestone_to_andesite", "cobblestone_to_diorite", "cobblestone_to_granite",
             "cobblestone_to_cobbled_deepslate", "gravel_to_sand", "gravel_to_dirt", "sand_to_red_sand", "sand_to_clay",
@@ -71,7 +73,8 @@ public final class GeocyclerTests {
 
     static {
         TESTS.put("recipes_parse", new Spec(GeocyclerTests::recipesParse, SHORT_TEST_TICKS));
-        TESTS.put("water_charge_lasts_four_operations", new Spec(GeocyclerTests::waterChargeLastsFourOperations, SHORT_TEST_TICKS));
+        TESTS.put("water_bucket_charge_lasts_64_operations", new Spec(GeocyclerTests::waterBucketChargeLasts64Operations, SHORT_TEST_TICKS));
+        TESTS.put("water_bucket_hopper_cycle", new Spec(GeocyclerTests::waterBucketHopperCycle, HOPPER_TEST_TICKS));
         TESTS.put("gilded_blackstone_consumes_four_nuggets", new Spec(GeocyclerTests::gildedBlackstoneConsumesFourNuggets, SHORT_TEST_TICKS));
         TESTS.put("stalls_without_additive", new Spec(GeocyclerTests::stallsWithoutAdditive, SHORT_TEST_TICKS));
         TESTS.put("breaking_loses_charge", new Spec(GeocyclerTests::breakingLosesCharge, SHORT_TEST_TICKS));
@@ -83,7 +86,7 @@ public final class GeocyclerTests {
         TESTS.put("lava_bucket_fuel_and_lit_state", new Spec(GeocyclerTests::lavaBucketFuelAndLitState, FUEL_TEST_TICKS));
         TESTS.put("loader_item_api_sides", new Spec(GeocyclerTests::loaderItemApiSides, SHORT_TEST_TICKS));
         TESTS.put("shift_click_routing", new Spec(GeocyclerTests::shiftClickRouting, SHORT_TEST_TICKS));
-        TESTS.put("byproduct_full_keeps_charge_and_additive", new Spec(GeocyclerTests::byproductFullKeepsChargeAndAdditive, SHORT_TEST_TICKS));
+        TESTS.put("remainder_and_output_stalls", new Spec(GeocyclerTests::remainderAndOutputStalls, SHORT_TEST_TICKS));
     }
 
     private static final Item RED_DYE = Items.DYE.pick(DyeColor.RED);
@@ -106,44 +109,72 @@ public final class GeocyclerTests {
             check(helper, recipe.processingTime() == 200, name + ": processing_time != 200");
             check(helper, recipe.resultStack().getCount() == 1, name + ": result count != 1");
         }
-        check(helper, GeocyclingRecipes.all(level).size() == SHIPPED_RECIPES.size(),
-                "expected " + SHIPPED_RECIPES.size() + " geocycling recipes, found " + GeocyclingRecipes.all(level).size());
+        long shipped = GeocyclingRecipes.all(level).stream()
+                .filter(h -> h.id().identifier().getNamespace().equals(RMContent.GEOCYCLER_ID.getNamespace())).count();
+        check(helper, shipped == SHIPPED_RECIPES.size(), "expected " + SHIPPED_RECIPES.size() + " geocycling recipes, found " + shipped);
         ResourceKey<Recipe<?>> crafting = ResourceKey.create(Registries.RECIPE, RMContent.id("geocycler"));
         check(helper, level.recipeAccess().byKey(crafting).isPresent(), "geocycler crafting recipe did not load");
 
-        // Water-bottle additive matches only potions whose contents are water
-        ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
-        ItemStack awkward = PotionContents.createItemStack(Items.POTION, Potions.AWKWARD);
-        check(helper, GeocyclingRecipes.isAdditive(level, water), "water bottle is not accepted as additive");
-        check(helper, !GeocyclingRecipes.isAdditive(level, awkward), "awkward potion must not be accepted as additive");
+        // Water recipes: one water bucket = 64 operations, the empty bucket stays behind
+        for (String name : WATER_RECIPES) {
+            RecipeHolder<?> holder = level.recipeAccess().byKey(ResourceKey.create(Registries.RECIPE, RMContent.id("geocycling/" + name))).orElseThrow();
+            GeocyclingAdditive additive = ((GeocyclingRecipe) holder.value()).additive().orElse(null);
+            check(helper, additive != null && additive.test(new ItemStack(Items.WATER_BUCKET)) && additive.count() == 1 && additive.uses() == 64
+                    && additive.remainder().map(r -> r.create().is(Items.BUCKET)).orElse(false), name + ": wrong water additive");
+        }
+        check(helper, GeocyclingRecipes.isAdditive(level, new ItemStack(Items.WATER_BUCKET)), "water bucket is not accepted as additive");
+        check(helper, !GeocyclingRecipes.isAdditive(level, new ItemStack(Items.BUCKET)), "empty bucket must not be an additive");
+        check(helper, !GeocyclingRecipes.isAdditive(level, new ItemStack(Items.POTION)), "potions are no longer additives");
         helper.succeed();
     }
 
-    public static void waterChargeLastsFourOperations(GameTestHelper helper) {
-        GeocyclerBlockEntity be = place(helper);
-        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 6));
-        // Potions don't stack, so one bottle at a time
-        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK));
+    public static void waterBucketChargeLasts64Operations(GameTestHelper helper) {
+        check(helper, ACCESS != null, "loader test glue did not install SidedItemAccess");
+        ServerLevel level = helper.getLevel();
+        BlockPos abs = helper.absolutePos(POS);
+        GeocyclerBlockEntity be = place(helper); // faces north: east is a side
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 64));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 2));
         select(helper, be, "gravel_to_dirt");
 
         tick(helper, be, 1);
-        check(helper, be.getChargeUses() == 4 && be.getChargeMax() == 4, "charge should be 4/4 after first op starts, was " + be.getChargeUses());
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).isEmpty(), "the water bottle should be consumed");
-        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT), Items.GLASS_BOTTLE, 1, "byproduct after load");
+        check(helper, be.getChargeUses() == 64 && be.getChargeMax() == 64, "charge should be 64/64 after first op starts, was " + be.getChargeUses());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.BUCKET, 1, "empty bucket stays in the additive slot");
 
-        tick(helper, be, 4 * 200 - 1);
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.DIRT, 4, "output after 4 ops");
-        check(helper, be.getChargeUses() == 0, "charge should be used up after 4 ops, was " + be.getChargeUses());
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).getCount() == 1, "second bottle must not be touched during the first 4 ops");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT), Items.GLASS_BOTTLE, 1, "byproduct after 4 ops");
+        // The empty bucket blocks side insertion until it is taken out through the bottom
+        check(helper, ACCESS.insert(level, abs, Direction.EAST, new ItemStack(Items.WATER_BUCKET)) == 0, "side insert must wait for the empty bucket to leave");
+        check(helper, ACCESS.extract(level, abs, Direction.DOWN, Items.BUCKET, 1) == 1, "bottom must extract the empty bucket");
+        check(helper, ACCESS.insert(level, abs, Direction.EAST, new ItemStack(Items.WATER_BUCKET)) == 1, "side insert of the next water bucket");
+        check(helper, ACCESS.extract(level, abs, Direction.DOWN, Items.WATER_BUCKET, 1) == 0, "bottom must not extract a usable additive");
 
+        tick(helper, be, 64 * 200 - 1);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.DIRT, 64, "output after 64 ops");
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).isEmpty(), "all 64 gravel processed");
+        check(helper, be.getChargeUses() == 0 && be.getChargeMax() == 0, "charge should be used up after 64 ops, was " + be.getChargeUses());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.WATER_BUCKET, 1, "second bucket must not be touched during the first 64 ops");
+
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 1));
         tick(helper, be, 1);
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).isEmpty(), "5th op should load the second bottle");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT), Items.GLASS_BOTTLE, 2, "byproduct after 5th op starts");
-        check(helper, be.getChargeUses() == 4, "fresh charge expected");
+        check(helper, be.getChargeUses() == 64, "65th op should load the second bucket, charge was " + be.getChargeUses());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.BUCKET, 1, "second empty bucket left behind");
         helper.succeed();
+    }
+
+    /** Real hoppers: the side hopper's bucket is used, the bottom hopper takes the empty one, the next bucket follows. */
+    public static void waterBucketHopperCycle(GameTestHelper helper) {
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 4));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL));
+        BlockPos side = hopper(helper, MACHINE.east(), Direction.WEST, new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.WATER_BUCKET));
+        BlockPos bottom = hopper(helper, MACHINE.below(), Direction.DOWN);
+        helper.succeedWhen(() -> {
+            check(helper, countIn(helper, bottom, Items.BUCKET) == 1, "bottom hopper should hold the first empty bucket");
+            check(helper, countIn(helper, side, Items.WATER_BUCKET) == 0, "side hopper should have inserted both buckets");
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.WATER_BUCKET, 1, "second bucket waits in the additive slot");
+            check(helper, be.getChargeMax() == 64 && be.getChargeUses() == 64, "only one charge may be loaded, was " + be.getChargeUses());
+        });
     }
 
     public static void gildedBlackstoneConsumesFourNuggets(GameTestHelper helper) {
@@ -197,17 +228,17 @@ public final class GeocyclerTests {
         ServerLevel level = helper.getLevel();
         GeocyclerBlockEntity be = place(helper);
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 4));
-        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
         be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK));
         tick(helper, be, 200);
         checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.SOUL_SOIL, 1, "first op");
-        check(helper, be.getChargeUses() == 3, "charge should be 3/4, was " + be.getChargeUses());
+        check(helper, be.getChargeUses() == 63, "charge should be 63/64, was " + be.getChargeUses());
 
         // Persists through save/load (chunk unload / restart)
         CompoundTag saved = be.saveWithFullMetadata(level.registryAccess());
         BlockPos abs = helper.absolutePos(POS);
         BlockEntity reloaded = BlockEntity.loadStatic(abs, level.getBlockState(abs), saved, level.registryAccess());
-        check(helper, reloaded instanceof GeocyclerBlockEntity g && g.getChargeUses() == 3 && g.getLitTime() > 0,
+        check(helper, reloaded instanceof GeocyclerBlockEntity g && g.getChargeUses() == 63 && g.getLitTime() > 0,
                 "charge and burn time must persist in block entity data");
 
         // Creative pick-block (data copy) must not carry charge or burn time
@@ -237,7 +268,7 @@ public final class GeocyclerTests {
         ServerLevel level = helper.getLevel();
         GeocyclerBlockEntity be = place(helper);
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 4));
-        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
         be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
         select(helper, be, "gravel_to_dirt");
         tick(helper, be, 50);
@@ -250,10 +281,10 @@ public final class GeocyclerTests {
         GeocyclerBlockEntity g = (GeocyclerBlockEntity) loaded;
         check(helper, g.getProgress() == 50, "progress must persist, was " + g.getProgress());
         check(helper, g.getLitTime() == be.getLitTime() && g.getLitTime() > 0, "burn time must persist");
-        check(helper, g.getChargeUses() == 4 && g.getChargeMax() == 4, "charge must persist");
+        check(helper, g.getChargeUses() == 64 && g.getChargeMax() == 64, "charge must persist");
         check(helper, be.getSelectedRecipe() != null && be.getSelectedRecipe().equals(g.getSelectedRecipe()), "selected recipe must persist");
         checkStack(helper, g.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.GRAVEL, 4, "input after reload");
-        checkStack(helper, g.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT), Items.GLASS_BOTTLE, 1, "byproduct after reload");
+        checkStack(helper, g.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.BUCKET, 1, "empty bucket after reload");
 
         TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         be.saveCustomOnly(output);
@@ -286,7 +317,6 @@ public final class GeocyclerTests {
     private static void hopperSides(GameTestHelper helper, Direction facing) {
         GeocyclerBlockEntity be = placeFacing(helper, MACHINE, facing);
         be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.ANDESITE, 2));
-        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.GLASS_BOTTLE, 1));
 
         Direction left = facing.getClockWise();
         Direction right = facing.getCounterClockWise();
@@ -306,7 +336,6 @@ public final class GeocyclerTests {
             checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 2, f + "fuel (back hopper only)");
             checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), RED_DYE, 2, f + "additive (both side hoppers)");
             check(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT).isEmpty(), f + "output should have been pulled out by the bottom hopper");
-            check(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT).isEmpty(), f + "byproduct should have been pulled out by the bottom hopper");
 
             check(helper, countIn(helper, top, Items.DIRT) == 4, f + "top must refuse non-input items");
             check(helper, countIn(helper, back, Items.COBBLESTONE) == 2, f + "back must refuse non-fuel items");
@@ -314,8 +343,7 @@ public final class GeocyclerTests {
             check(helper, countIn(helper, rightHopper, RED_DYE) == 0, f + "right side should have inserted its dye");
             check(helper, countIn(helper, front, Items.COAL) == 2 && countIn(helper, front, Items.COBBLESTONE) == 2
                     && countIn(helper, front, RED_DYE) == 2, f + "front must accept nothing");
-            check(helper, countIn(helper, bottom, Items.ANDESITE) == 2 && countIn(helper, bottom, Items.GLASS_BOTTLE) == 1,
-                    f + "bottom hopper should hold output and byproduct");
+            check(helper, countIn(helper, bottom, Items.ANDESITE) == 2, f + "bottom hopper should hold the output");
             check(helper, countIn(helper, bottom, Items.COBBLESTONE) == 0 && countIn(helper, bottom, Items.COAL) == 0
                     && countIn(helper, bottom, RED_DYE) == 0, f + "bottom must not extract input, fuel or additive");
             helper.succeed();
@@ -398,7 +426,7 @@ public final class GeocyclerTests {
         inv.setItem(1, new ItemStack(Items.GRAVEL, 10));
         inv.setItem(2, new ItemStack(RED_DYE, 3));
         inv.setItem(3, new ItemStack(Items.COAL, 5));
-        inv.setItem(4, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        inv.setItem(4, new ItemStack(Items.WATER_BUCKET));
         int hotbar = GeocyclerBlockEntity.SLOT_COUNT + 27;
         for (int i = 0; i < 5; i++) {
             menu.clicked(hotbar + i, 0, ContainerInput.QUICK_MOVE, player);
@@ -407,16 +435,26 @@ public final class GeocyclerTests {
         checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.GRAVEL, 10, "gravel -> input");
         checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), RED_DYE, 3, "red dye -> additive");
         check(helper, inv.countItem(Items.COAL) == 5, "coal must stay in the inventory when the fuel slot is taken");
-        check(helper, inv.countItem(Items.POTION) == 1, "water bottle must stay in the inventory when the additive slot is taken");
+        check(helper, inv.countItem(Items.WATER_BUCKET) == 1, "water bucket must stay in the inventory when the additive slot is taken");
         check(helper, inv.getItem(3).isEmpty(), "coal should move from the hotbar to the main inventory");
 
         be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.SAND, 5));
-        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.GLASS_BOTTLE, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.BUCKET));
         menu.clicked(GeocyclerBlockEntity.SLOT_OUTPUT, 0, ContainerInput.QUICK_MOVE, player);
-        menu.clicked(GeocyclerBlockEntity.SLOT_BYPRODUCT, 0, ContainerInput.QUICK_MOVE, player);
+        menu.clicked(GeocyclerBlockEntity.SLOT_ADDITIVE, 0, ContainerInput.QUICK_MOVE, player);
         menu.clicked(GeocyclerBlockEntity.SLOT_FUEL, 0, ContainerInput.QUICK_MOVE, player);
         check(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT).isEmpty() && inv.countItem(Items.SAND) == 5, "output -> inventory");
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT).isEmpty() && inv.countItem(Items.GLASS_BOTTLE) == 2, "byproduct -> inventory");
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).isEmpty() && inv.countItem(Items.BUCKET) == 1, "empty bucket -> inventory");
+        int bucketSlot = -1;
+        for (int i = 9; i < 36; i++) {
+            if (inv.getItem(i).is(Items.WATER_BUCKET)) {
+                bucketSlot = GeocyclerBlockEntity.SLOT_COUNT + i - 9;
+            }
+        }
+        check(helper, bucketSlot >= 0, "water bucket should be in the main inventory");
+        menu.clicked(bucketSlot, 0, ContainerInput.QUICK_MOVE, player);
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.WATER_BUCKET) && inv.countItem(Items.WATER_BUCKET) == 0,
+                "water bucket -> additive once the slot is free");
         check(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty() && inv.countItem(Items.LAVA_BUCKET) == 1, "fuel -> inventory");
 
         // Output slots refuse manual insertion
@@ -431,24 +469,33 @@ public final class GeocyclerTests {
         helper.succeed();
     }
 
-    /** A full byproduct slot must stall before a new charge is loaded: no additive or charge may be lost. */
-    public static void byproductFullKeepsChargeAndAdditive(GameTestHelper helper) {
+    /**
+     * A remainder replaces the consumed additive in its slot, so a stacked additive with a remainder must stall instead
+     * of losing items (uses the test-only recipe renewable_minerals_gametest:stacked_remainder). Also: a full output stalls.
+     */
+    public static void remainderAndOutputStalls(GameTestHelper helper) {
         GeocyclerBlockEntity be = place(helper);
-        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 2));
-        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.END_STONE, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.HONEY_BOTTLE, 2));
         be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 1));
-        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.DIRT, 1));
         tick(helper, be, 50);
-        check(helper, be.getStatus() == GeocyclerStatus.BYPRODUCT_BLOCKED, "expected BYPRODUCT_BLOCKED, was " + be.getStatus());
-        check(helper, be.getChargeUses() == 0 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.POTION), "additive must not be consumed");
+        check(helper, be.getStatus() == GeocyclerStatus.ADDITIVE_BLOCKED, "expected ADDITIVE_BLOCKED, was " + be.getStatus());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.HONEY_BOTTLE, 2, "additive must not be consumed");
+        check(helper, be.getChargeUses() == 0, "no charge may be loaded");
         checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "fuel must not burn while blocked");
 
-        // Output overflow: a full output slot also stalls without consuming anything
-        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, ItemStack.EMPTY);
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.HONEY_BOTTLE, 1));
+        tick(helper, be, 200);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.SAND, 1, "one op with a single additive");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.GLASS_BOTTLE, 1, "remainder replaces the additive");
+
+        // Output overflow: a full output slot stalls without consuming anything
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
         be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.SOUL_SOIL, 64));
         tick(helper, be, 50);
         check(helper, be.getStatus() == GeocyclerStatus.OUTPUT_BLOCKED, "expected OUTPUT_BLOCKED, was " + be.getStatus());
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).getCount() == 2 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.POTION),
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).getCount() == 2 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.WATER_BUCKET),
                 "nothing may be consumed while the output is full");
         helper.succeed();
     }

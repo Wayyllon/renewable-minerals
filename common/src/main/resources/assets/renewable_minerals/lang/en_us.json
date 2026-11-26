@@ -13,5 +13,5 @@
   "container.renewable_minerals.geocycler.status.no_additive": "Stalled: additive missing",
   "container.renewable_minerals.geocycler.status.no_fuel": "Stalled: no fuel",
   "container.renewable_minerals.geocycler.status.output_blocked": "Stalled: output slot full",
-  "container.renewable_minerals.geocycler.status.byproduct_blocked": "Stalled: byproduct slot full"
+  "container.renewable_minerals.geocycler.status.additive_blocked": "Stalled: remove extra additives"
 }

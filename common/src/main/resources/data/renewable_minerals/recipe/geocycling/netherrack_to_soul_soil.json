@@ -2,16 +2,11 @@
   "type": "renewable_minerals:geocycling",
   "input": "minecraft:netherrack",
   "additive": {
-    "ingredient": {
-      "item": "minecraft:potion",
-      "potion_contents": {
-        "potions": "minecraft:water"
-      }
-    },
+    "ingredient": "minecraft:water_bucket",
     "count": 1,
-    "uses": 4,
+    "uses": 64,
     "remainder": {
-      "id": "minecraft:glass_bottle"
+      "id": "minecraft:bucket"
     }
   },
   "result": {

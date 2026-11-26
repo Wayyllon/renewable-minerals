@@ -1,0 +1,15 @@
+{
+  "type": "renewable_minerals:geocycling",
+  "input": "minecraft:end_stone",
+  "additive": {
+    "ingredient": "minecraft:honey_bottle",
+    "count": 1,
+    "uses": 1,
+    "remainder": {
+      "id": "minecraft:glass_bottle"
+    }
+  },
+  "result": {
+    "id": "minecraft:sand"
+  }
+}

@@ -26,8 +26,13 @@ public class RenewableMineralsFabricGameTests {
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
-    public void waterChargeLastsFourOperations(GameTestHelper helper) {
-        GeocyclerTests.waterChargeLastsFourOperations(helper);
+    public void waterBucketChargeLasts64Operations(GameTestHelper helper) {
+        GeocyclerTests.waterBucketChargeLasts64Operations(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.HOPPER_TEST_TICKS)
+    public void waterBucketHopperCycle(GameTestHelper helper) {
+        GeocyclerTests.waterBucketHopperCycle(helper);
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
@@ -86,8 +91,8 @@ public class RenewableMineralsFabricGameTests {
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
-    public void byproductFullKeepsChargeAndAdditive(GameTestHelper helper) {
-        GeocyclerTests.byproductFullKeepsChargeAndAdditive(helper);
+    public void remainderAndOutputStalls(GameTestHelper helper) {
+        GeocyclerTests.remainderAndOutputStalls(helper);
     }
 
     /** Fabric Transfer API view of the block, as pipes from other mods see it. */
