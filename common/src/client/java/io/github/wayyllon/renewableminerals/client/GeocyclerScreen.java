@@ -28,11 +28,11 @@ import net.minecraft.world.item.crafting.RecipeHolder;
  * output, the fuel slot (flame above it) under the additive beside the output, and the recipe grid filling the right
  * side with its scrollbar at the window's right edge.
  *
- * <p>The panel, slots, plus sign, flame, arrow and charge gauge are drawn with plain fills (original pixel art, no
- * texture files). Only the stonecutter recipe-button and scroller sprites are referenced from the vanilla GUI atlas.
- * The vanilla furnace flame/arrow sprites are deliberately <em>not</em> used: they are opaque (the panel grey and the
- * shadow pixels are baked in), so tinting them to fake an "empty" state darkens the whole rectangle, which is what
- * produced the black/dark overlays.
+ * <p>The panel, slots, plus sign, arrow and charge gauge are drawn with plain fills (original pixel art, no texture
+ * files). The flame is vanilla's: the unlit outline is blitted from the vanilla furnace GUI texture and the lit
+ * {@code container/furnace/lit_progress} sprite is drawn over it, clipped to the remaining burn time. Those assets are
+ * opaque (panel grey baked in), so they are never tinted. The stonecutter recipe-button and scroller sprites are also
+ * referenced from vanilla.
  */
 public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final Identifier SCROLLER_SPRITE = Identifier.withDefaultNamespace("container/stonecutter/scroller");
@@ -85,23 +85,9 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final int FLAME_X = GeocyclerMenu.FUEL_X;
     private static final int FLAME_Y = GeocyclerMenu.FUEL_Y - 17;
     private static final int FLAME_SIZE = 14;
-    /** Original 14x14 flame: r/o/y = red/orange/yellow when lit; any non-'.' pixel is grey when unlit. */
-    private static final String[] FLAME = {
-            "......r.......",
-            "......rr......",
-            ".....ror......",
-            ".r...roor...r.",
-            ".rr..roor..rr.",
-            ".rr.royyor.rr.",
-            "ror.royyor.ror",
-            "ror.royyor.ror",
-            "roor.roor.roor",
-            ".ror.roor.ror.",
-            ".rooroyyoroor.",
-            "..rooyyyyoor..",
-            "..roooooooor..",
-            "...rrrrrrrr...",
-    };
+    /** Vanilla furnace GUI texture; its (56,36) 14x14 region holds the unlit flame outline. */
+    private static final Identifier FURNACE_TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/furnace.png");
+    private static final Identifier LIT_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/lit_progress");
 
     private static final int STATUS_Y = GeocyclerMenu.OUTPUT_Y + 20;
 
@@ -186,25 +172,17 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         }
     }
 
-    /** Draws the flame: rows above the remaining-burn level grey (unlit), rows at or below it in colour. */
+    /**
+     * Draws vanilla's furnace flame the way AbstractFurnaceScreen does: the unlit outline (a region of the vanilla
+     * furnace GUI texture) first, then the lit sprite clipped to the remaining burn height on top. No tinting.
+     */
     private void drawFlame(GuiGraphicsExtractor g, int fx, int fy) {
-        int litRows = this.menu.isLit() ? Mth.ceil(this.menu.getLitProgress() * (FLAME_SIZE - 1)) + 1 : 0;
-        int firstLit = FLAME_SIZE - litRows;
-        for (int row = 0; row < FLAME_SIZE; row++) {
-            String line = FLAME[row];
-            boolean lit = row >= firstLit;
-            for (int col = 0; col < FLAME_SIZE; col++) {
-                char c = line.charAt(col);
-                if (c == '.') {
-                    continue;
-                }
-                int color = !lit ? COLOR_EMPTY : switch (c) {
-                    case 'y' -> 0xFFFFFF1F;
-                    case 'o' -> 0xFFFFB600;
-                    default -> 0xFFD84C45;
-                };
-                g.fill(fx + col, fy + row, fx + col + 1, fy + row + 1, color);
-            }
+        g.fill(fx, fy, fx + FLAME_SIZE, fy + FLAME_SIZE, COLOR_PANEL);
+        g.blit(RenderPipelines.GUI_TEXTURED, FURNACE_TEXTURE, fx, fy, 56.0F, 36.0F, FLAME_SIZE, FLAME_SIZE, 256, 256);
+        if (this.menu.isLit()) {
+            int lit = Mth.ceil(this.menu.getLitProgress() * 13.0F) + 1;
+            g.blitSprite(RenderPipelines.GUI_TEXTURED, LIT_PROGRESS_SPRITE, FLAME_SIZE, FLAME_SIZE, 0, FLAME_SIZE - lit,
+                    fx, fy + FLAME_SIZE - lit, FLAME_SIZE, lit);
         }
     }
 
