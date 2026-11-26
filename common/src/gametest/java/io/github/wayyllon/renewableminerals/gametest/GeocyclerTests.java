@@ -502,13 +502,13 @@ public final class GeocyclerTests {
 
     // ---------------------------------------------------------------- helpers
 
-    private static GeocyclerBlockEntity placeFacing(GameTestHelper helper, BlockPos pos, Direction facing) {
+    static GeocyclerBlockEntity placeFacing(GameTestHelper helper, BlockPos pos, Direction facing) {
         helper.setBlock(pos, Blocks.AIR); // a fresh block entity, even if a Geocycler was here before
         helper.setBlock(pos, RMContent.GEOCYCLER.defaultBlockState().setValue(GeocyclerBlock.FACING, facing));
         return helper.getBlockEntity(pos, GeocyclerBlockEntity.class);
     }
 
-    private static BlockPos hopper(GameTestHelper helper, BlockPos pos, Direction facing, ItemStack... contents) {
+    static BlockPos hopper(GameTestHelper helper, BlockPos pos, Direction facing, ItemStack... contents) {
         helper.setBlock(pos, Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, facing));
         HopperBlockEntity hopper = helper.getBlockEntity(pos, HopperBlockEntity.class);
         for (int i = 0; i < contents.length; i++) {
@@ -526,12 +526,12 @@ public final class GeocyclerTests {
         return helper.getLevel().getBlockState(abs).getAnalogOutputSignal(helper.getLevel(), abs, Direction.NORTH);
     }
 
-    private static GeocyclerBlockEntity place(GameTestHelper helper) {
+    static GeocyclerBlockEntity place(GameTestHelper helper) {
         helper.setBlock(POS, RMContent.GEOCYCLER);
         return helper.getBlockEntity(POS, GeocyclerBlockEntity.class);
     }
 
-    private static void select(GameTestHelper helper, GeocyclerBlockEntity be, String name) {
+    static void select(GameTestHelper helper, GeocyclerBlockEntity be, String name) {
         ResourceKey<Recipe<?>> key = ResourceKey.create(Registries.RECIPE, RMContent.id("geocycling/" + name));
         List<RecipeHolder<GeocyclingRecipe>> all = GeocyclingRecipes.all(helper.getLevel());
         for (int i = 0; i < all.size(); i++) {
@@ -543,7 +543,7 @@ public final class GeocyclerTests {
         throw helper.assertionException(Component.literal("recipe " + name + " not found"));
     }
 
-    private static void tick(GameTestHelper helper, GeocyclerBlockEntity be, int ticks) {
+    static void tick(GameTestHelper helper, GeocyclerBlockEntity be, int ticks) {
         ServerLevel level = helper.getLevel();
         BlockPos pos = be.getBlockPos();
         for (int i = 0; i < ticks; i++) {
@@ -551,11 +551,11 @@ public final class GeocyclerTests {
         }
     }
 
-    private static void checkStack(GameTestHelper helper, ItemStack stack, net.minecraft.world.item.Item item, int count, String what) {
+    static void checkStack(GameTestHelper helper, ItemStack stack, net.minecraft.world.item.Item item, int count, String what) {
         check(helper, stack.is(item) && stack.getCount() == count, what + ": expected " + count + "x " + item + " but was " + stack);
     }
 
-    private static void check(GameTestHelper helper, boolean condition, String message) {
+    static void check(GameTestHelper helper, boolean condition, String message) {
         helper.assertTrue(condition, Component.literal(message));
     }
 }

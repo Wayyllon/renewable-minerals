@@ -29,15 +29,35 @@ B B B
   lost when the block is broken.
 - The comparator output shows how full the input slot is.
 
+### Fluid tanks (optional, for pipes)
+
+The Geocycler has two internal tanks of **1 bucket (1000 mB)** each. Pipes are optional: everything also works with
+buckets in the slots. Pipes from any mod that uses the standard fluid API (Fabric Transfer API, NeoForge fluid
+capability), e.g. Pipster, can fill them. There is no hard or required dependency on any pipe mod.
+
+- **Fuel tank** (back): takes any fluid whose bucket is a furnace fuel, i.e. lava. When the machine needs heat and
+  has work, it burns the tank first, 1/10 bucket (100 mB) at a time. Each step gives 1/10 of the bucket's burn time
+  (lava: 2000 ticks, 10 operations). Only when the tank holds less than 100 mB is the fuel slot used.
+- **Additive tank** (left/right): takes any fluid whose bucket is the additive of at least one recipe, i.e. water.
+  When a recipe needs that additive and no charge is stored, a **full bucket** (1000 mB) in the tank is used before
+  the additive slot. It gives the same charge as the bucket item (water: 64 operations), with no empty bucket left
+  over. Less than a full bucket is never used. This applies to additives consumed one at a time (`count` 1).
+- One fluid per tank. Fluids can only be piped in, never out. Tank contents are saved with the block but lost when it
+  is broken, like the charge, and never copied onto the item.
+- The GUI shows the fuel tank as a thin gauge next to the fuel slot. The additive tank is a line in the charge
+  gauge's tooltip (`Tank: Water 250 / 1000 mB`).
+- Units: 1 bucket = 1000 mB (NeoForge) = 81000 droplets (Fabric). Internally the tanks count droplets, so both
+  loaders convert without rounding.
+
 ### Automation (sides relative to the front)
 
-| Side          | Access                                                                |
-|---------------|-----------------------------------------------------------------------|
-| Top           | insert → input                                                        |
-| Back          | insert → fuel (fuels only)                                            |
-| Left / Right  | insert → additive (only items that are an additive of some recipe)    |
-| Bottom        | extract ← output, and empty buckets in the additive or fuel slot      |
-| Front         | none                                                                  |
+| Side          | Items                                                                 | Fluids (insert only)    |
+|---------------|-----------------------------------------------------------------------|-------------------------|
+| Top           | insert → input                                                        | none                    |
+| Back          | insert → fuel (fuels only)                                            | → fuel tank (lava)      |
+| Left / Right  | insert → additive (only items that are an additive of some recipe)    | → additive tank (water) |
+| Bottom        | extract ← output, and empty buckets in the additive or fuel slot      | none                    |
+| Front         | none                                                                  | none                    |
 
 ## Recipes (`renewable_minerals:geocycling`, 200 ticks, 1 input → 1 output)
 
@@ -93,6 +113,8 @@ Java 25 is installed, Gradle downloads one through the foojay toolchain resolver
 
 To run the game tests, use `./gradlew :fabric:runGametest` and `./gradlew :neoforge:runGameTestServer`. The tests
 live in `common/src/gametest`. They are wired up in separate dev-only test mods, so they never ship in the jars.
+The pipe integration test uses [Pipster](https://modrinth.com/mod/pipster) from Modrinth's maven as a test-only
+dependency of the game-test source sets. It is neither bundled nor required.
 `./gradlew :fabric:runClientGametest` starts a headless client (SDL offscreen driver, needs an EGL-capable driver
 such as Mesa) that opens the Geocycler screen and selects a recipe with the mouse; screenshots go to
 `fabric/runs/clientGametest/screenshots`.

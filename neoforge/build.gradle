@@ -59,6 +59,27 @@ neoForge {
     }
 }
 
+// Modrinth's maven, only for the test-only Pipster dependency below
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = uri('https://api.modrinth.com/maven')
+            }
+        }
+        filter {
+            includeGroup('maven.modrinth')
+        }
+    }
+}
+
+dependencies {
+    // Pipster pipes, for the pipe integration game tests only: never in the main source set, never in the jar.
+    gametestCompileOnly("maven.modrinth:pipster:${pipster_neoforge_version}") { transitive = false }
+    gametestRuntimeOnly("maven.modrinth:pipster:${pipster_neoforge_version}") { transitive = false }
+}
+
 configurations {
     commonClientJava {
         canBeResolved = true

@@ -1,6 +1,7 @@
 package io.github.wayyllon.renewableminerals.fabric.clientgametest;
 
 import io.github.wayyllon.renewableminerals.block.GeocyclerBlockEntity;
+import io.github.wayyllon.renewableminerals.block.GeocyclerFluidTank;
 import io.github.wayyllon.renewableminerals.client.GeocyclerScreen;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipe;
 import io.github.wayyllon.renewableminerals.registry.RMContent;
@@ -17,12 +18,13 @@ import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.level.storage.TagValueInput;
 
 /**
  * Client smoke test: opens the Geocycler screen in a real (headless) client, checks that the recipe list arrived
  * through recipe sync, selects a recipe by clicking its button, checks progress and charge sync, and saves
- * screenshots of the idle, running and partially-charged states (runs/clientGametest/screenshots).
+ * screenshots of the idle, running, partially-charged and tanks-filled states (runs/clientGametest/screenshots).
  */
 public class GeocyclerScreenClientTest implements FabricClientGameTest {
     @Override
@@ -114,6 +116,32 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
             context.getInput().setCursorPos(gauge[0], gauge[1]);
             context.waitTicks(2);
             context.takeScreenshot("geocycler_c_charge_tooltip");
+
+            // (d) piped fluids: 400 mB of lava in the fuel tank, 250 mB of water in the additive tank
+            singleplayer.getServer().runOnServer(server -> {
+                GeocyclerBlockEntity be = (GeocyclerBlockEntity) server.overworld().getBlockEntity(pos);
+                be.getFuelTank().fill(Fluids.LAVA, 400 * GeocyclerFluidTank.DROPLETS_PER_MB);
+                be.getFuelTank().markChanged();
+                be.getAdditiveTank().fill(Fluids.WATER, 250 * GeocyclerFluidTank.DROPLETS_PER_MB);
+                be.getAdditiveTank().markChanged();
+            });
+            context.waitTicks(5);
+            String tanks = context.computeOnClient(client -> {
+                GeocyclerScreen screen = (GeocyclerScreen) client.gui.screen();
+                return screen.fuelTankTooltip().getString() + " | " + screen.additiveTankTooltip().getString();
+            });
+            if (!tanks.equals("Lava: 400 / 1000 mB | Tank: Water 250 / 1000 mB")) {
+                throw new AssertionError("tank contents not synced to the client as expected: " + tanks);
+            }
+            parkCursor(context);
+            context.takeScreenshot("geocycler_d_tanks");
+            double[] fuelGauge = guiToWindow(context, GeocyclerScreen.FUEL_GAUGE_X + 3, GeocyclerScreen.FUEL_GAUGE_Y + 9);
+            context.getInput().setCursorPos(fuelGauge[0], fuelGauge[1]);
+            context.waitTicks(2);
+            context.takeScreenshot("geocycler_d_fuel_tank_tooltip");
+            context.getInput().setCursorPos(gauge[0], gauge[1]);
+            context.waitTicks(2);
+            context.takeScreenshot("geocycler_d_additive_tank_tooltip");
 
             context.getInput().pressKey(256 /* GLFW_KEY_ESCAPE */);
             context.waitTicks(2);

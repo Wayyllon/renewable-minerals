@@ -1,5 +1,6 @@
 package io.github.wayyllon.renewableminerals.client;
 
+import io.github.wayyllon.renewableminerals.block.GeocyclerFluidTank;
 import io.github.wayyllon.renewableminerals.block.GeocyclerStatus;
 import io.github.wayyllon.renewableminerals.menu.GeocyclerMenu;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingAdditive;
@@ -15,11 +16,15 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.level.material.MapColor;
 
 /**
  * Geocycler GUI.
@@ -55,6 +60,10 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     public static final int GAUGE_W = 6;
     public static final int GAUGE_H = 18;
     private static final int GAUGE_INNER_H = GAUGE_H - 2;
+
+    // Fuel-tank gauge: same size, right of the fuel slot (directly below the charge gauge)
+    public static final int FUEL_GAUGE_X = GeocyclerMenu.FUEL_X + 19;
+    public static final int FUEL_GAUGE_Y = GeocyclerMenu.FUEL_Y - 1;
 
     // Recipe grid, right of the left-hand machine area
     public static final int RECIPES_X = 67;
@@ -146,6 +155,7 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         graphics.fill(px, py + half - 1, px + PLUS_SIZE, py + half + 1, COLOR_PLUS);
 
         this.drawChargeGauge(graphics, x + GAUGE_X, y + GAUGE_Y);
+        drawTankGauge(graphics, x + FUEL_GAUGE_X, y + FUEL_GAUGE_Y, this.menu.getFuelTankFluid(), this.menu.getFuelTankAmount());
         this.drawFlame(graphics, x + FLAME_X, y + FLAME_Y);
         this.drawArrow(graphics, x + ARROW_X, y + ARROW_Y);
 
@@ -170,6 +180,24 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
             g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, COLOR_CHARGE);
             g.fill(gx + 1, bottom - h, gx + 2, bottom, COLOR_CHARGE_HI);
         }
+    }
+
+    /**
+     * Framed vertical bar filled from the bottom with the tank's fill level, in the map colour of the fluid's block
+     * (lava red, water blue) with a lighter left edge; frame only when empty.
+     */
+    private static void drawTankGauge(GuiGraphicsExtractor g, int gx, int gy, Fluid fluid, int amountMb) {
+        drawInset(g, gx, gy, GAUGE_W, GAUGE_H);
+        if (fluid == Fluids.EMPTY || amountMb <= 0) {
+            return;
+        }
+        int h = Math.max(1, Math.round(GAUGE_INNER_H * Math.min(1.0F, (float) amountMb / GeocyclerFluidTank.CAPACITY_MB)));
+        int bottom = gy + 1 + GAUGE_INNER_H;
+        MapColor map = fluid.defaultFluidState().createLegacyBlock().getBlock().defaultMapColor();
+        int color = map == MapColor.NONE ? COLOR_CHARGE : map.calculateARGBColor(MapColor.Brightness.HIGH);
+        int highlight = map == MapColor.NONE ? COLOR_CHARGE_HI : ARGB.srgbLerp(0.35F, color, 0xFFFFFFFF);
+        g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, color);
+        g.fill(gx + 1, bottom - h, gx + 2, bottom, highlight);
     }
 
     /**
@@ -261,6 +289,36 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         return this.topPos + RECIPES_Y + (index - this.startIndex) / RECIPES_COLUMNS * RECIPE_H;
     }
 
+    /** Fuel gauge tooltip, e.g. "Lava: 400 / 1000 mB" or "Fuel tank: Empty". */
+    public Component fuelTankTooltip() {
+        Fluid fluid = this.menu.getFuelTankFluid();
+        int amount = this.menu.getFuelTankAmount();
+        if (fluid == Fluids.EMPTY || amount <= 0) {
+            return Component.translatable("container.renewable_minerals.geocycler.fuel_tank_empty");
+        }
+        return Component.translatable("container.renewable_minerals.geocycler.fuel_tank", fluidName(fluid), amount, GeocyclerFluidTank.CAPACITY_MB);
+    }
+
+    /** Additive tank line under the charge, e.g. "Tank: Water 250 / 1000 mB" or "Tank: Empty". */
+    public Component additiveTankTooltip() {
+        Fluid fluid = this.menu.getAdditiveTankFluid();
+        int amount = this.menu.getAdditiveTankAmount();
+        if (fluid == Fluids.EMPTY || amount <= 0) {
+            return Component.translatable("container.renewable_minerals.geocycler.additive_tank_empty");
+        }
+        return Component.translatable("container.renewable_minerals.geocycler.additive_tank", fluidName(fluid), amount, GeocyclerFluidTank.CAPACITY_MB);
+    }
+
+    /** Charge gauge tooltip: the charge, then the additive tank. */
+    public List<Component> chargeGaugeTooltip() {
+        return List.of(this.chargeTooltip(), this.additiveTankTooltip().copy().withStyle(ChatFormatting.GRAY));
+    }
+
+    /** The name of the fluid's block ("Water", "Lava"); loader-neutral. */
+    private static Component fluidName(Fluid fluid) {
+        return fluid.defaultFluidState().createLegacyBlock().getBlock().getName();
+    }
+
     /** Tooltip text for the charge gauge, e.g. "Water Bucket: 37/64 operations" or "No additive charge". */
     public Component chargeTooltip() {
         int max = this.menu.getChargeMax();
@@ -303,7 +361,12 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         }
 
         if (this.isHovering(GAUGE_X, GAUGE_Y, GAUGE_W, GAUGE_H, mouseX, mouseY)) {
-            graphics.setTooltipForNextFrame(this.font, this.chargeTooltip(), mouseX, mouseY);
+            graphics.setComponentTooltipForNextFrame(this.font, this.chargeGaugeTooltip(), mouseX, mouseY);
+            return;
+        }
+
+        if (this.isHovering(FUEL_GAUGE_X, FUEL_GAUGE_Y, GAUGE_W, GAUGE_H, mouseX, mouseY)) {
+            graphics.setTooltipForNextFrame(this.font, this.fuelTankTooltip(), mouseX, mouseY);
         }
     }
 

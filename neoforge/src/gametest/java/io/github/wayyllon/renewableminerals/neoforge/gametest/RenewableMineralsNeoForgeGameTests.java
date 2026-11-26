@@ -1,7 +1,11 @@
 package io.github.wayyllon.renewableminerals.neoforge.gametest;
 
+import io.github.wayyllon.renewableminerals.gametest.GeocyclerFluidTests;
 import io.github.wayyllon.renewableminerals.gametest.GeocyclerTests;
+import io.github.wayyllon.renewableminerals.gametest.PipsterIntegrationTests;
+import io.github.wayyllon.renewableminerals.gametest.SidedFluidAccess;
 import io.github.wayyllon.renewableminerals.gametest.SidedItemAccess;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
@@ -21,12 +25,14 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.material.Fluid;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.fluid.FluidResource;
 import net.neoforged.neoforge.transfer.item.ItemResource;
 import net.neoforged.neoforge.transfer.transaction.Transaction;
 
@@ -37,13 +43,14 @@ public class RenewableMineralsNeoForgeGameTests {
 
     public RenewableMineralsNeoForgeGameTests(IEventBus modBus) {
         GeocyclerTests.ACCESS = new NeoForgeCapabilityAccess();
+        GeocyclerFluidTests.ACCESS = new NeoForgeFluidAccess();
         modBus.addListener(RenewableMineralsNeoForgeGameTests::onRegister);
         modBus.addListener(RenewableMineralsNeoForgeGameTests::onRegisterTests);
     }
 
     private static void onRegister(RegisterEvent event) {
         if (event.getRegistryKey().equals(Registries.TEST_FUNCTION)) {
-            for (Map.Entry<String, GeocyclerTests.Spec> test : GeocyclerTests.TESTS.entrySet()) {
+            for (Map.Entry<String, GeocyclerTests.Spec> test : allTests().entrySet()) {
                 Consumer<GameTestHelper> body = test.getValue().body();
                 Registry.register(BuiltInRegistries.TEST_FUNCTION, id(test.getKey()), body);
             }
@@ -52,11 +59,69 @@ public class RenewableMineralsNeoForgeGameTests {
 
     private static void onRegisterTests(RegisterGameTestsEvent event) {
         Holder<TestEnvironmentDefinition<?>> environment = event.registerEnvironment(id("default"));
-        for (Map.Entry<String, GeocyclerTests.Spec> test : GeocyclerTests.TESTS.entrySet()) {
+        for (Map.Entry<String, GeocyclerTests.Spec> test : allTests().entrySet()) {
             String name = test.getKey();
             TestData<Holder<TestEnvironmentDefinition<?>>> data = new TestData<>(environment, Level.OVERWORLD,
                     Identifier.parse(GeocyclerTests.ARENA), test.getValue().maxTicks(), 0, true, Rotation.NONE, false, 1, 1, false, 0);
             event.registerTest(id(name), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, id(name)), data));
+        }
+    }
+
+    private static Map<String, GeocyclerTests.Spec> allTests() {
+        Map<String, GeocyclerTests.Spec> all = new LinkedHashMap<>(GeocyclerTests.TESTS);
+        all.putAll(GeocyclerFluidTests.TESTS);
+        all.putAll(PipsterIntegrationTests.TESTS);
+        return all;
+    }
+
+    /**
+     * NeoForge fluid capability view of the block. The shared tests count in droplets; NeoForge in millibuckets
+     * (81 droplets each), so amounts are converted here and must be whole millibuckets.
+     */
+    private static final class NeoForgeFluidAccess implements SidedFluidAccess {
+        private static final long MB = 81;
+
+        @Override
+        public boolean exposes(ServerLevel level, BlockPos pos, Direction side) {
+            return level.getCapability(Capabilities.Fluid.BLOCK, pos, side) != null;
+        }
+
+        @Override
+        public long insert(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets, boolean commit) {
+            if (droplets % MB != 0) {
+                throw new IllegalArgumentException("not a whole millibucket: " + droplets);
+            }
+            ResourceHandler<FluidResource> handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
+            if (handler == null) {
+                return 0;
+            }
+            try (Transaction transaction = Transaction.openRoot()) {
+                int inserted = handler.insert(FluidResource.of(fluid), (int) (droplets / MB), transaction);
+                if (commit) {
+                    transaction.commit();
+                }
+                return inserted * MB;
+            }
+        }
+
+        @Override
+        public long extract(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets) {
+            ResourceHandler<FluidResource> handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
+            if (handler == null) {
+                return 0;
+            }
+            int extracted;
+            try (Transaction transaction = Transaction.openRoot()) {
+                extracted = handler.extract(FluidResource.of(fluid), (int) (droplets / MB), transaction);
+                for (int i = 0; i < handler.size(); i++) {
+                    FluidResource resource = handler.getResource(i);
+                    if (!resource.isEmpty()) {
+                        extracted += handler.extract(i, resource, (int) (droplets / MB), transaction);
+                    }
+                }
+                transaction.commit();
+            }
+            return extracted * MB;
         }
     }
 

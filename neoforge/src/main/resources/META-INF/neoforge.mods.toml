@@ -24,3 +24,11 @@ type = "required"
 versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
+
+# Optional: pipes (e.g. Pipster) can fill the fluid tanks through NeoForge's standard fluid capability.
+[[dependencies.${mod_id}]]
+modId = "pipster"
+type = "optional"
+versionRange = "[0,)"
+ordering = "NONE"
+side = "BOTH"

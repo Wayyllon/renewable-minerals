@@ -21,6 +21,8 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
 
 public class GeocyclerMenu extends AbstractContainerMenu {
     // Slot positions (also used by the screen to draw slot frames and to place the plus, arrow, flame and gauge).
@@ -186,6 +188,29 @@ public class GeocyclerMenu extends AbstractContainerMenu {
     public ItemStack getChargeItem() {
         Item item = BuiltInRegistries.ITEM.byId(this.data.get(GeocyclerBlockEntity.DATA_CHARGE_ITEM));
         return this.getChargeMax() > 0 ? new ItemStack(item) : ItemStack.EMPTY;
+    }
+
+    /** Fluid in the fuel tank (empty fluid when the tank is empty). */
+    public Fluid getFuelTankFluid() {
+        return this.tankFluid(GeocyclerBlockEntity.DATA_FUEL_FLUID, GeocyclerBlockEntity.DATA_FUEL_AMOUNT);
+    }
+
+    /** Fuel tank contents in millibuckets. */
+    public int getFuelTankAmount() {
+        return this.data.get(GeocyclerBlockEntity.DATA_FUEL_AMOUNT);
+    }
+
+    public Fluid getAdditiveTankFluid() {
+        return this.tankFluid(GeocyclerBlockEntity.DATA_ADDITIVE_FLUID, GeocyclerBlockEntity.DATA_ADDITIVE_AMOUNT);
+    }
+
+    public int getAdditiveTankAmount() {
+        return this.data.get(GeocyclerBlockEntity.DATA_ADDITIVE_AMOUNT);
+    }
+
+    private Fluid tankFluid(int fluidSlot, int amountSlot) {
+        Fluid fluid = this.data.get(amountSlot) > 0 ? BuiltInRegistries.FLUID.byId(this.data.get(fluidSlot)) : null;
+        return fluid == null ? Fluids.EMPTY : fluid;
     }
 
     public GeocyclerStatus getStatus() {

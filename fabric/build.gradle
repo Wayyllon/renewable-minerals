@@ -26,11 +26,29 @@ configurations {
     }
 }
 
+// Modrinth's maven, only for the test-only Pipster dependency below
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = uri('https://api.modrinth.com/maven')
+            }
+        }
+        filter {
+            includeGroup('maven.modrinth')
+        }
+    }
+}
+
 dependencies {
     minecraft("com.mojang:minecraft:${minecraft_version}")
     implementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
     implementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
     commonClientJava(project(path: ':common', configuration: 'commonClientJava'))
+    // Pipster pipes, for the pipe integration game tests only: never in the main source set, never in the jar.
+    gametestCompileOnly("maven.modrinth:pipster:${pipster_fabric_version}") { transitive = false }
+    gametestRuntimeOnly("maven.modrinth:pipster:${pipster_fabric_version}") { transitive = false }
 }
 
 loom {
@@ -69,6 +87,8 @@ loom {
             setConfigName('Fabric Game Test')
             source(sourceSets.gametest)
             vmArg('-Dfabric-api.gametest')
+            // Only our tests (Pipster, a test-only dependency, ships its own game tests)
+            vmArg('-Dfabric-api.gametest.filter=renewable_minerals_gametest:*')
             vmArg("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.file('gametest/junit.xml').get().asFile}")
             runDir('runs/gametest')
         }
