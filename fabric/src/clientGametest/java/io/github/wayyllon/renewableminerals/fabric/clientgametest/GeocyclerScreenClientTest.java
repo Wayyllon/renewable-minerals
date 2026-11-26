@@ -130,7 +130,7 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
                 GeocyclerScreen screen = (GeocyclerScreen) client.gui.screen();
                 return screen.fuelTankTooltip().getString() + " | " + screen.additiveTankTooltip().getString();
             });
-            if (!tanks.equals("Lava: 400 / 1000 mB | Tank: Water 250 / 1000 mB")) {
+            if (!tanks.equals("Fuel tank: Lava 400 / 1000 mB | Tank: Water 250 / 1000 mB")) {
                 throw new AssertionError("tank contents not synced to the client as expected: " + tanks);
             }
             parkCursor(context);

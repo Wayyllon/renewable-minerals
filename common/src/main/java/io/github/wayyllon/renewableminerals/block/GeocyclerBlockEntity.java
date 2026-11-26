@@ -97,9 +97,12 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     /** Takes fluids whose bucket item is a furnace fuel (lava). Nothing once the block is gone (stale pipe caches). */
     private final GeocyclerFluidTank fuelTank = new GeocyclerFluidTank(
             fluid -> !this.isRemoved() && isFuel(new ItemStack(fluid.getBucket())), this::setChanged);
-    /** Takes fluids whose bucket item is the additive of at least one geocycling recipe (water). */
+    /**
+     * Takes fluids whose bucket item is the additive of at least one geocycling recipe (water), consumed one at a time
+     * (count 1): only those can ever be charged from the tank, so nothing else may get stuck in it.
+     */
     private final GeocyclerFluidTank additiveTank = new GeocyclerFluidTank(
-            fluid -> !this.isRemoved() && GeocyclingRecipes.isAdditive(this.level, new ItemStack(fluid.getBucket())), this::setChanged);
+            fluid -> !this.isRemoved() && GeocyclingRecipes.isSingleAdditive(this.level, new ItemStack(fluid.getBucket())), this::setChanged);
 
     private final ContainerData dataAccess = new ContainerData() {
         @Override

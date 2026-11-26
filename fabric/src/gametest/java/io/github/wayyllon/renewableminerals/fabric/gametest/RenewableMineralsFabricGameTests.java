@@ -134,6 +134,21 @@ public class RenewableMineralsFabricGameTests {
         GeocyclerFluidTests.tanksPersistButNotIntoItems(helper);
     }
 
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void nestedTransactionsRollBack(GameTestHelper helper) {
+        GeocyclerFluidTests.nestedTransactionsRollBack(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void chargeWaitsAndRecipeSwitchKeepsTank(GameTestHelper helper) {
+        GeocyclerFluidTests.chargeWaitsAndRecipeSwitchKeepsTank(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void fuelSourceSwitchMidBurn(GameTestHelper helper) {
+        GeocyclerFluidTests.fuelSourceSwitchMidBurn(helper);
+    }
+
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = PipsterIntegrationTests.PIPE_TEST_TICKS)
     public void pipsterPipesFeedAWorkingMachine(GameTestHelper helper) {
         PipsterIntegrationTests.pipsterPipesFeedAWorkingMachine(helper);
@@ -159,6 +174,27 @@ public class RenewableMineralsFabricGameTests {
                 }
                 return inserted;
             }
+        }
+
+        @Override
+        public long insertNested(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets, boolean commitInner, boolean commitOuter) {
+            Storage<FluidVariant> storage = FluidStorage.SIDED.find(level, pos, side);
+            if (storage == null) {
+                return 0;
+            }
+            long inserted;
+            try (Transaction outer = Transaction.openOuter()) {
+                try (Transaction inner = outer.openNested()) {
+                    inserted = storage.insert(FluidVariant.of(fluid), droplets, inner);
+                    if (commitInner) {
+                        inner.commit();
+                    }
+                }
+                if (commitOuter) {
+                    outer.commit();
+                }
+            }
+            return inserted;
         }
 
         @Override

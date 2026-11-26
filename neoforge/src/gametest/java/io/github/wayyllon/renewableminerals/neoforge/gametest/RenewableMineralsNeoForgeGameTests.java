@@ -105,6 +105,30 @@ public class RenewableMineralsNeoForgeGameTests {
         }
 
         @Override
+        public long insertNested(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets, boolean commitInner, boolean commitOuter) {
+            if (droplets % MB != 0) {
+                throw new IllegalArgumentException("not a whole millibucket: " + droplets);
+            }
+            ResourceHandler<FluidResource> handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
+            if (handler == null) {
+                return 0;
+            }
+            int inserted;
+            try (Transaction outer = Transaction.openRoot()) {
+                try (Transaction inner = Transaction.open(outer)) {
+                    inserted = handler.insert(FluidResource.of(fluid), (int) (droplets / MB), inner);
+                    if (commitInner) {
+                        inner.commit();
+                    }
+                }
+                if (commitOuter) {
+                    outer.commit();
+                }
+            }
+            return inserted * MB;
+        }
+
+        @Override
         public long extract(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets) {
             ResourceHandler<FluidResource> handler = level.getCapability(Capabilities.Fluid.BLOCK, pos, side);
             if (handler == null) {

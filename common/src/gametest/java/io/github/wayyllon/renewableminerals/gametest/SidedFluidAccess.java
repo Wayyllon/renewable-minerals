@@ -18,6 +18,12 @@ public interface SidedFluidAccess {
     /** Inserts up to {@code droplets}; commits only if {@code commit}, otherwise aborts (simulation). Returns droplets inserted. */
     long insert(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets, boolean commit);
 
+    /**
+     * Inserts up to {@code droplets} in a transaction nested in an outer one; commits the inner one only if
+     * {@code commitInner} and the outer one only if {@code commitOuter}. Returns what the inner insert reported.
+     */
+    long insertNested(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets, boolean commitInner, boolean commitOuter);
+
     /** Tries to extract up to {@code droplets} of the fluid and commits. Returns droplets extracted. */
     long extract(ServerLevel level, BlockPos pos, Direction side, Fluid fluid, long droplets);
 

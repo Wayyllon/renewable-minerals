@@ -49,6 +49,9 @@ public final class GeocyclerFluidTests {
         TESTS.put("water_tank_charge_64_operations", new GeocyclerTests.Spec(GeocyclerFluidTests::waterTankCharge64Operations, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("partial_water_makes_no_charge", new GeocyclerTests.Spec(GeocyclerFluidTests::partialWaterMakesNoCharge, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("tanks_persist_but_not_into_items", new GeocyclerTests.Spec(GeocyclerFluidTests::tanksPersistButNotIntoItems, GeocyclerTests.SHORT_TEST_TICKS));
+        TESTS.put("nested_transactions_roll_back", new GeocyclerTests.Spec(GeocyclerFluidTests::nestedTransactionsRollBack, GeocyclerTests.SHORT_TEST_TICKS));
+        TESTS.put("charge_waits_and_recipe_switch_keeps_tank", new GeocyclerTests.Spec(GeocyclerFluidTests::chargeWaitsAndRecipeSwitchKeepsTank, GeocyclerTests.SHORT_TEST_TICKS));
+        TESTS.put("fuel_source_switch_mid_burn", new GeocyclerTests.Spec(GeocyclerFluidTests::fuelSourceSwitchMidBurn, GeocyclerTests.SHORT_TEST_TICKS));
     }
 
     private GeocyclerFluidTests() {
@@ -246,6 +249,109 @@ public final class GeocyclerFluidTests {
         check(helper, !ACCESS.exposes(level, pos, Direction.NORTH), "no fluid storage once broken");
         GeocyclerBlockEntity replaced = placeFacing(helper, MACHINE, Direction.SOUTH);
         check(helper, replaced != be && replaced.getFuelTank().isEmpty() && replaced.getAdditiveTank().isEmpty(), "re-placed machine has empty tanks");
+        helper.succeed();
+    }
+
+    /**
+     * Nested transactions (Fabric {@code openNested}, NeoForge {@code Transaction.open(parent)}): an insert committed in
+     * an inner transaction is still undone when the outer one aborts; an aborted inner one leaves no trace even if the
+     * outer one commits; only both committing fills the tank. A different fluid is refused while the tank is non-empty.
+     */
+    public static void nestedTransactionsRollBack(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.WEST);
+        BlockPos pos = helper.absolutePos(MACHINE);
+        Direction back = Direction.EAST;
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, true, false) == 300 * MB, "inner insert reports 300 mB");
+        check(helper, be.getFuelTank().isEmpty(), "outer abort must undo the committed inner insert");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, false, true) == 300 * MB, "inner insert reports 300 mB (2)");
+        check(helper, be.getFuelTank().isEmpty(), "inner abort must leave nothing even when the outer commits");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, true, true) == 300 * MB, "inner insert reports 300 mB (3)");
+        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 300 * MB, "both commit");
+
+        // Abort on top of existing contents restores them exactly (not to empty)
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 900 * MB, true, false) == 700 * MB, "only 700 mB fit");
+        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 300 * MB, "abort restores the previous 300 mB");
+
+        // Facing west: north and south are the sides; water only fills while the tank holds water
+        check(helper, ACCESS.insert(level, pos, Direction.NORTH, Fluids.WATER, 100 * MB, true) == 100 * MB, "water into a side");
+        check(helper, ACCESS.insertNested(level, pos, Direction.SOUTH, Fluids.WATER, BUCKET, true, false) == 900 * MB, "simulated top-up to one bucket");
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 100 * MB, "aborted top-up leaves 100 mB");
+        helper.succeed();
+    }
+
+    /**
+     * A usable charge is spent before the tank is touched, even with a full bucket waiting; switching to a recipe with a
+     * different additive discards the charge (as before) but never the tank's water, which charges the next water recipe.
+     */
+    public static void chargeWaitsAndRecipeSwitchKeepsTank(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
+        BlockPos pos = helper.absolutePos(MACHINE);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.SAND, 64));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 4));
+        select(helper, be, "sand_to_clay");
+        tick(helper, be, 1);
+        check(helper, be.getChargeUses() == 64, "charge from the slot's bucket, was " + be.getChargeUses());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), Items.BUCKET, 1, "slot leaves its empty bucket");
+
+        check(helper, ACCESS.insert(level, pos, Direction.EAST, Fluids.WATER, BUCKET, true) == BUCKET, "fill one bucket of water");
+        tick(helper, be, 10 * 200);
+        check(helper, be.getChargeUses() == 54, "ten operations on the stored charge, was " + be.getChargeUses());
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, BUCKET, "the tank waits while a usable charge is stored");
+
+        // Switch to red dye: the water charge is discarded, the tank is not touched
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.DYE.red()));
+        select(helper, be, "sand_to_red_sand");
+        tick(helper, be, 1);
+        check(helper, be.getChargeItem().is(Items.DYE.red()) && be.getChargeUses() == 4, "red dye charge, was " + be.getChargeItem() + " x" + be.getChargeUses());
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, BUCKET, "a recipe switch must not waste the tank");
+
+        // Back to water: the dye charge goes, the tank's bucket becomes the new charge
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
+        select(helper, be, "sand_to_clay");
+        tick(helper, be, 1);
+        check(helper, be.getChargeItem().is(Items.WATER_BUCKET) && be.getChargeUses() == 64, "tank charge after switching back, was " + be.getChargeUses());
+        check(helper, be.getAdditiveTank().isEmpty(), "one bucket drained for it");
+        check(helper, countBuckets(be) == 0, "no bucket item from the tank");
+        helper.succeed();
+    }
+
+    /**
+     * Lava piped in while an item fuel burns does not cut that burn short or refund it; the tank is used from the next
+     * refuel on, before the remaining slot fuel. A lava bucket in the slot is untouched while the tank has a step.
+     */
+    public static void fuelSourceSwitchMidBurn(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
+        BlockPos pos = helper.absolutePos(MACHINE);
+        int perStep = 20000 / GeocyclerBlockEntity.FUEL_STEPS_PER_BUCKET;
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
+        runWorking(helper, be, 1);
+        check(helper, be.getLitTime() == 1600, "coal burning, lit " + be.getLitTime());
+        runWorking(helper, be, 100);
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 150 * MB, true) == 150 * MB, "pipe in 150 mB mid-burn");
+        runWorking(helper, be, 1499);
+        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 150 * MB, "tank untouched while the coal burns");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "one coal left");
+        runWorking(helper, be, 1);
+        check(helper, be.getLitTime() == perStep, "refuel from the tank, lit " + be.getLitTime());
+        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 50 * MB, "one step drawn, 50 mB left");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "coal kept while the tank had a step");
+
+        // 50 mB is less than a step: the next refuel takes the coal and the lava waits
+        runWorking(helper, be, perStep);
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty() && be.getLitTime() == 1600, "coal after the step, lit " + be.getLitTime());
+        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 50 * MB, "partial step stays");
+
+        // A lava bucket in the slot is not touched while the tank has a whole step
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.LAVA_BUCKET));
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 50 * MB, true) == 50 * MB, "top up to 100 mB");
+        runWorking(helper, be, 1600);
+        check(helper, be.getLitTime() == perStep && be.getFuelTank().isEmpty(), "tank step before the slot's lava bucket");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.LAVA_BUCKET, 1, "lava bucket untouched");
         helper.succeed();
     }
 

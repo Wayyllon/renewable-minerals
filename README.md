@@ -38,14 +38,15 @@ capability), e.g. Pipster, can fill them. There is no hard or required dependenc
 - **Fuel tank** (back): takes any fluid whose bucket is a furnace fuel, i.e. lava. When the machine needs heat and
   has work, it burns the tank first, 1/10 bucket (100 mB) at a time. Each step gives 1/10 of the bucket's burn time
   (lava: 2000 ticks, 10 operations). Only when the tank holds less than 100 mB is the fuel slot used.
-- **Additive tank** (left/right): takes any fluid whose bucket is the additive of at least one recipe, i.e. water.
-  When a recipe needs that additive and no charge is stored, a **full bucket** (1000 mB) in the tank is used before
-  the additive slot. It gives the same charge as the bucket item (water: 64 operations), with no empty bucket left
-  over. Less than a full bucket is never used. This applies to additives consumed one at a time (`count` 1).
+- **Additive tank** (left/right): takes any fluid whose bucket is the additive of at least one recipe that consumes
+  it one at a time (`count` 1), i.e. water. When a recipe needs that additive and no usable charge is stored, a
+  **full bucket** (1000 mB) in the tank is used before the additive slot. It gives the same charge as the bucket item
+  (water: 64 operations), with no empty bucket left over. Less than a full bucket is never used, and a stored charge
+  is always used up before the tank is touched.
 - One fluid per tank. Fluids can only be piped in, never out. Tank contents are saved with the block but lost when it
   is broken, like the charge, and never copied onto the item.
-- The GUI shows the fuel tank as a thin gauge next to the fuel slot. The additive tank is a line in the charge
-  gauge's tooltip (`Tank: Water 250 / 1000 mB`).
+- The GUI shows the fuel tank as a thin orange gauge next to the fuel slot (tooltip `Fuel tank: Lava 400 / 1000 mB`).
+  The additive tank is a line in the charge gauge's tooltip (`Tank: Water 250 / 1000 mB`).
 - Units: 1 bucket = 1000 mB (NeoForge) = 81000 droplets (Fabric). Internally the tanks count droplets, so both
   loaders convert without rounding.
 

@@ -16,6 +16,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
@@ -112,6 +113,11 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final int COLOR_CHARGE = 0xFF3F76E4;
     private static final int COLOR_CHARGE_HI = 0xFF6F9BF0;
     private static final int COLOR_STALL = 0xFFAA2222;
+    // Tank gauge fill: lava orange and vanilla's default water tint (the same blue as the charge gauge)
+    private static final int COLOR_LAVA = 0xFFE8670F;
+    private static final int COLOR_LAVA_HI = 0xFFFFA43A;
+    private static final int COLOR_WATER = COLOR_CHARGE;
+    private static final int COLOR_WATER_HI = COLOR_CHARGE_HI;
 
     private float scrollOffs;
     private boolean scrolling;
@@ -183,8 +189,9 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     }
 
     /**
-     * Framed vertical bar filled from the bottom with the tank's fill level, in the map colour of the fluid's block
-     * (lava red, water blue) with a lighter left edge; frame only when empty.
+     * Framed vertical bar filled from the bottom with the tank's fill level, lava orange or water blue (other fluids: the
+     * map colour of their block) with a lighter left edge; frame only when empty. Real fluid render colours are
+     * loader-specific client APIs, so fixed colours keep this loader-neutral.
      */
     private static void drawTankGauge(GuiGraphicsExtractor g, int gx, int gy, Fluid fluid, int amountMb) {
         drawInset(g, gx, gy, GAUGE_W, GAUGE_H);
@@ -193,11 +200,25 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         }
         int h = Math.max(1, Math.round(GAUGE_INNER_H * Math.min(1.0F, (float) amountMb / GeocyclerFluidTank.CAPACITY_MB)));
         int bottom = gy + 1 + GAUGE_INNER_H;
+        int[] colors = gaugeColors(fluid);
+        g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, colors[0]);
+        g.fill(gx + 1, bottom - h, gx + 2, bottom, colors[1]);
+    }
+
+    /** Fill and highlight colour of a tank gauge for this fluid. */
+    public static int[] gaugeColors(Fluid fluid) {
+        if (fluid.defaultFluidState().is(FluidTags.LAVA)) {
+            return new int[]{COLOR_LAVA, COLOR_LAVA_HI};
+        }
+        if (fluid.defaultFluidState().is(FluidTags.WATER)) {
+            return new int[]{COLOR_WATER, COLOR_WATER_HI};
+        }
         MapColor map = fluid.defaultFluidState().createLegacyBlock().getBlock().defaultMapColor();
-        int color = map == MapColor.NONE ? COLOR_CHARGE : map.calculateARGBColor(MapColor.Brightness.HIGH);
-        int highlight = map == MapColor.NONE ? COLOR_CHARGE_HI : ARGB.srgbLerp(0.35F, color, 0xFFFFFFFF);
-        g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, color);
-        g.fill(gx + 1, bottom - h, gx + 2, bottom, highlight);
+        if (map == MapColor.NONE) {
+            return new int[]{COLOR_WATER, COLOR_WATER_HI};
+        }
+        int color = map.calculateARGBColor(MapColor.Brightness.HIGH);
+        return new int[]{color, ARGB.srgbLerp(0.35F, color, 0xFFFFFFFF)};
     }
 
     /**
@@ -289,7 +310,7 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         return this.topPos + RECIPES_Y + (index - this.startIndex) / RECIPES_COLUMNS * RECIPE_H;
     }
 
-    /** Fuel gauge tooltip, e.g. "Lava: 400 / 1000 mB" or "Fuel tank: Empty". */
+    /** Fuel gauge tooltip, e.g. "Fuel tank: Lava 400 / 1000 mB" or "Fuel tank: Empty". */
     public Component fuelTankTooltip() {
         Fluid fluid = this.menu.getFuelTankFluid();
         int amount = this.menu.getFuelTankAmount();

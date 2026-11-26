@@ -91,6 +91,23 @@ public final class GeocyclingRecipes {
         return false;
     }
 
+    /**
+     * True if the stack is the additive of at least one geocycling recipe that consumes it one at a time
+     * ({@code count == 1}). Only such additives can be charged from a bucket of fluid in the additive tank, so only
+     * their fluids are accepted there (anything else would sit in the tank unusable).
+     */
+    public static boolean isSingleAdditive(@Nullable Level level, ItemStack stack) {
+        if (stack.isEmpty()) {
+            return false;
+        }
+        for (RecipeHolder<GeocyclingRecipe> holder : all(level)) {
+            if (holder.value().additive().map(a -> a.count() == 1 && a.test(stack)).orElse(false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** True if the stack is an input of at least one geocycling recipe. */
     public static boolean isInput(@Nullable Level level, ItemStack stack) {
         if (stack.isEmpty()) {
