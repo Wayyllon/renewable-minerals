@@ -1,8 +1,11 @@
 package io.github.wayyllon.renewableminerals.neoforge.gametest;
 
 import io.github.wayyllon.renewableminerals.gametest.GeocyclerTests;
+import io.github.wayyllon.renewableminerals.gametest.SidedItemAccess;
 import java.util.Map;
 import java.util.function.Consumer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -13,12 +16,19 @@ import net.minecraft.gametest.framework.TestData;
 import net.minecraft.gametest.framework.TestEnvironmentDefinition;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.event.RegisterGameTestsEvent;
 import net.neoforged.neoforge.registries.RegisterEvent;
+import net.neoforged.neoforge.transfer.ResourceHandler;
+import net.neoforged.neoforge.transfer.item.ItemResource;
+import net.neoforged.neoforge.transfer.transaction.Transaction;
 
 /** NeoForge glue for the shared {@link GeocyclerTests}: vanilla test functions + test instances. */
 @Mod(RenewableMineralsNeoForgeGameTests.MOD_ID)
@@ -26,24 +36,56 @@ public class RenewableMineralsNeoForgeGameTests {
     public static final String MOD_ID = "renewable_minerals_gametest";
 
     public RenewableMineralsNeoForgeGameTests(IEventBus modBus) {
+        GeocyclerTests.ACCESS = new NeoForgeCapabilityAccess();
         modBus.addListener(RenewableMineralsNeoForgeGameTests::onRegister);
         modBus.addListener(RenewableMineralsNeoForgeGameTests::onRegisterTests);
     }
 
     private static void onRegister(RegisterEvent event) {
         if (event.getRegistryKey().equals(Registries.TEST_FUNCTION)) {
-            for (Map.Entry<String, Consumer<GameTestHelper>> test : GeocyclerTests.TESTS.entrySet()) {
-                Registry.register(BuiltInRegistries.TEST_FUNCTION, id(test.getKey()), test.getValue());
+            for (Map.Entry<String, GeocyclerTests.Spec> test : GeocyclerTests.TESTS.entrySet()) {
+                Consumer<GameTestHelper> body = test.getValue().body();
+                Registry.register(BuiltInRegistries.TEST_FUNCTION, id(test.getKey()), body);
             }
         }
     }
 
     private static void onRegisterTests(RegisterGameTestsEvent event) {
         Holder<TestEnvironmentDefinition<?>> environment = event.registerEnvironment(id("default"));
-        for (String name : GeocyclerTests.TESTS.keySet()) {
+        for (Map.Entry<String, GeocyclerTests.Spec> test : GeocyclerTests.TESTS.entrySet()) {
+            String name = test.getKey();
             TestData<Holder<TestEnvironmentDefinition<?>>> data = new TestData<>(environment, Level.OVERWORLD,
-                    Identifier.withDefaultNamespace("empty"), 20, 0, true, Rotation.NONE, false, 1, 1, false, 0);
+                    Identifier.parse(GeocyclerTests.ARENA), test.getValue().maxTicks(), 0, true, Rotation.NONE, false, 1, 1, false, 0);
             event.registerTest(id(name), new FunctionGameTestInstance(ResourceKey.create(Registries.TEST_FUNCTION, id(name)), data));
+        }
+    }
+
+    /** NeoForge item-handler capability view of the block, as pipes from other mods see it. */
+    private static final class NeoForgeCapabilityAccess implements SidedItemAccess {
+        @Override
+        public int insert(ServerLevel level, BlockPos pos, Direction side, ItemStack stack) {
+            ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, side);
+            if (handler == null) {
+                return 0;
+            }
+            try (Transaction transaction = Transaction.openRoot()) {
+                int inserted = handler.insert(ItemResource.of(stack), stack.getCount(), transaction);
+                transaction.commit();
+                return inserted;
+            }
+        }
+
+        @Override
+        public int extract(ServerLevel level, BlockPos pos, Direction side, Item item, int max) {
+            ResourceHandler<ItemResource> handler = level.getCapability(Capabilities.Item.BLOCK, pos, side);
+            if (handler == null) {
+                return 0;
+            }
+            try (Transaction transaction = Transaction.openRoot()) {
+                int extracted = handler.extract(ItemResource.of(item), max, transaction);
+                transaction.commit();
+                return extracted;
+            }
         }
     }
 

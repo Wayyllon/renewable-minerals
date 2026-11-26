@@ -10,7 +10,6 @@ base {
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(java_version)
     withSourcesJar()
-    withJavadocJar()
 }
 
 tasks.withType(Jar).configureEach {
@@ -80,8 +79,4 @@ publishing {
             url System.getenv('local_maven_url')
         }
     }
-}
-
-tasks.withType(Javadoc).configureEach {
-    options.addStringOption('Xdoclint:none', '-quiet')
 }

@@ -91,6 +91,9 @@ Java 25 is installed, Gradle downloads one through the foojay toolchain resolver
 
 To run the game tests, use `./gradlew :fabric:runGametest` and `./gradlew :neoforge:runGameTestServer`. The tests
 live in `common/src/gametest`. They are wired up in separate dev-only test mods, so they never ship in the jars.
+`./gradlew :fabric:runClientGametest` starts a headless client (SDL offscreen driver, needs an EGL-capable driver
+such as Mesa) that opens the Geocycler screen and selects a recipe with the mouse; screenshots go to
+`fabric/runs/clientGametest/screenshots`.
 
 Placeholder textures come from `tools/generate_textures.py`.
 

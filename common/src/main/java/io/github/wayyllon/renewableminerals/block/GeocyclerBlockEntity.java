@@ -419,7 +419,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         output.storeNullable(KEY_SELECTED_RECIPE, Recipe.KEY_CODEC, this.selectedRecipe);
     }
 
-    /** Strips machine state when the block entity's data is copied onto an item (e.g. creative pick-block). */
+    /** Strips all machine state (including the recipe selection) when the block entity's data is copied onto an item (e.g. creative pick-block). */
     @Override
     public void removeComponentsFromTag(ValueOutput output) {
         super.removeComponentsFromTag(output);
@@ -430,6 +430,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         output.discard(KEY_CHARGE_ITEM);
         output.discard(KEY_CHARGE_USES);
         output.discard(KEY_CHARGE_MAX);
+        output.discard(KEY_SELECTED_RECIPE);
     }
 
     // ---------------------------------------------------------------- container

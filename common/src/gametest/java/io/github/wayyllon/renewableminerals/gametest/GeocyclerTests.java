@@ -1,7 +1,9 @@
 package io.github.wayyllon.renewableminerals.gametest;
 
+import io.github.wayyllon.renewableminerals.block.GeocyclerBlock;
 import io.github.wayyllon.renewableminerals.block.GeocyclerBlockEntity;
 import io.github.wayyllon.renewableminerals.block.GeocyclerStatus;
+import io.github.wayyllon.renewableminerals.menu.GeocyclerMenu;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipe;
 import io.github.wayyllon.renewableminerals.recipe.GeocyclingRecipes;
 import io.github.wayyllon.renewableminerals.registry.RMContent;
@@ -10,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -18,14 +21,24 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.TagValueOutput;
 
@@ -41,17 +54,41 @@ public final class GeocyclerTests {
             "basalt_to_blackstone", "basalt_to_sulfur", "sulfur_to_cinnabar", "blackstone_to_netherrack",
             "blackstone_to_gilded_blackstone", "netherrack_to_soul_soil", "soul_soil_to_soul_sand");
 
-    public static final Map<String, Consumer<GameTestHelper>> TESTS = new LinkedHashMap<>();
+    /** An empty 8x8x8 test structure shipped with the test mods. */
+    public static final String ARENA = "renewable_minerals_gametest:arena";
+    public static final int SHORT_TEST_TICKS = 20;
+    public static final int HOPPER_TEST_TICKS = 100;
+    public static final int FUEL_TEST_TICKS = 300;
 
-    static {
-        TESTS.put("recipes_parse", GeocyclerTests::recipesParse);
-        TESTS.put("water_charge_lasts_four_operations", GeocyclerTests::waterChargeLastsFourOperations);
-        TESTS.put("gilded_blackstone_consumes_four_nuggets", GeocyclerTests::gildedBlackstoneConsumesFourNuggets);
-        TESTS.put("stalls_without_additive", GeocyclerTests::stallsWithoutAdditive);
-        TESTS.put("breaking_loses_charge", GeocyclerTests::breakingLosesCharge);
+    /** A shared test body and its timeout in ticks. */
+    public record Spec(Consumer<GameTestHelper> body, int maxTicks) {
     }
 
+    public static final Map<String, Spec> TESTS = new LinkedHashMap<>();
+
+    /** Set by the loader's test glue before tests run. */
+    public static SidedItemAccess ACCESS;
+
+    static {
+        TESTS.put("recipes_parse", new Spec(GeocyclerTests::recipesParse, SHORT_TEST_TICKS));
+        TESTS.put("water_charge_lasts_four_operations", new Spec(GeocyclerTests::waterChargeLastsFourOperations, SHORT_TEST_TICKS));
+        TESTS.put("gilded_blackstone_consumes_four_nuggets", new Spec(GeocyclerTests::gildedBlackstoneConsumesFourNuggets, SHORT_TEST_TICKS));
+        TESTS.put("stalls_without_additive", new Spec(GeocyclerTests::stallsWithoutAdditive, SHORT_TEST_TICKS));
+        TESTS.put("breaking_loses_charge", new Spec(GeocyclerTests::breakingLosesCharge, SHORT_TEST_TICKS));
+        TESTS.put("persists_state_but_not_into_items", new Spec(GeocyclerTests::persistsStateButNotIntoItems, SHORT_TEST_TICKS));
+        TESTS.put("hopper_sides_north", new Spec(GeocyclerTests::hopperSidesNorth, HOPPER_TEST_TICKS));
+        TESTS.put("hopper_sides_east", new Spec(GeocyclerTests::hopperSidesEast, HOPPER_TEST_TICKS));
+        TESTS.put("hopper_sides_south", new Spec(GeocyclerTests::hopperSidesSouth, HOPPER_TEST_TICKS));
+        TESTS.put("hopper_sides_west", new Spec(GeocyclerTests::hopperSidesWest, HOPPER_TEST_TICKS));
+        TESTS.put("lava_bucket_fuel_and_lit_state", new Spec(GeocyclerTests::lavaBucketFuelAndLitState, FUEL_TEST_TICKS));
+        TESTS.put("loader_item_api_sides", new Spec(GeocyclerTests::loaderItemApiSides, SHORT_TEST_TICKS));
+        TESTS.put("shift_click_routing", new Spec(GeocyclerTests::shiftClickRouting, SHORT_TEST_TICKS));
+        TESTS.put("byproduct_full_keeps_charge_and_additive", new Spec(GeocyclerTests::byproductFullKeepsChargeAndAdditive, SHORT_TEST_TICKS));
+    }
+
+    private static final Item RED_DYE = Items.DYE.pick(DyeColor.RED);
     private static final BlockPos POS = new BlockPos(1, 1, 1);
+    private static final BlockPos MACHINE = new BlockPos(3, 2, 3);
 
     private GeocyclerTests() {
     }
@@ -196,7 +233,251 @@ public final class GeocyclerTests {
         helper.succeed();
     }
 
+    public static void persistsStateButNotIntoItems(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        GeocyclerBlockEntity be = place(helper);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 4));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
+        select(helper, be, "gravel_to_dirt");
+        tick(helper, be, 50);
+        check(helper, be.getProgress() == 50, "progress should be 50, was " + be.getProgress());
+
+        CompoundTag saved = be.saveWithFullMetadata(level.registryAccess());
+        BlockPos abs = helper.absolutePos(POS);
+        BlockEntity loaded = BlockEntity.loadStatic(abs, level.getBlockState(abs), saved, level.registryAccess());
+        check(helper, loaded instanceof GeocyclerBlockEntity, "reloaded block entity has the wrong type");
+        GeocyclerBlockEntity g = (GeocyclerBlockEntity) loaded;
+        check(helper, g.getProgress() == 50, "progress must persist, was " + g.getProgress());
+        check(helper, g.getLitTime() == be.getLitTime() && g.getLitTime() > 0, "burn time must persist");
+        check(helper, g.getChargeUses() == 4 && g.getChargeMax() == 4, "charge must persist");
+        check(helper, be.getSelectedRecipe() != null && be.getSelectedRecipe().equals(g.getSelectedRecipe()), "selected recipe must persist");
+        checkStack(helper, g.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.GRAVEL, 4, "input after reload");
+        checkStack(helper, g.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT), Items.GLASS_BOTTLE, 1, "byproduct after reload");
+
+        TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
+        be.saveCustomOnly(output);
+        be.removeComponentsFromTag(output);
+        CompoundTag picked = output.buildResult();
+        check(helper, picked.isEmpty(), "pick-block data must not carry any machine state: " + picked);
+        helper.succeed();
+    }
+
+    public static void hopperSidesNorth(GameTestHelper helper) {
+        hopperSides(helper, Direction.NORTH);
+    }
+
+    public static void hopperSidesEast(GameTestHelper helper) {
+        hopperSides(helper, Direction.EAST);
+    }
+
+    public static void hopperSidesSouth(GameTestHelper helper) {
+        hopperSides(helper, Direction.SOUTH);
+    }
+
+    public static void hopperSidesWest(GameTestHelper helper) {
+        hopperSides(helper, Direction.WEST);
+    }
+
+    /**
+     * Real hoppers on every face. Each feeding hopper holds one item the face must refuse first, so the test also
+     * checks slot validation. Cobblestone has several recipes and none is selected, so the machine stays idle.
+     */
+    private static void hopperSides(GameTestHelper helper, Direction facing) {
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, facing);
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.ANDESITE, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.GLASS_BOTTLE, 1));
+
+        Direction left = facing.getClockWise();
+        Direction right = facing.getCounterClockWise();
+        BlockPos top = hopper(helper, MACHINE.above(), Direction.DOWN, new ItemStack(Items.DIRT, 4), new ItemStack(Items.COBBLESTONE, 2));
+        BlockPos back = hopper(helper, MACHINE.relative(facing.getOpposite()), facing,
+                new ItemStack(Items.COBBLESTONE, 2), new ItemStack(Items.COAL, 2));
+        BlockPos leftHopper = hopper(helper, MACHINE.relative(left), left.getOpposite(),
+                new ItemStack(Items.COAL, 2), new ItemStack(RED_DYE, 1));
+        BlockPos rightHopper = hopper(helper, MACHINE.relative(right), right.getOpposite(), new ItemStack(RED_DYE, 1));
+        BlockPos front = hopper(helper, MACHINE.relative(facing), facing.getOpposite(),
+                new ItemStack(Items.COAL, 2), new ItemStack(Items.COBBLESTONE, 2), new ItemStack(RED_DYE, 2));
+        BlockPos bottom = hopper(helper, MACHINE.below(), Direction.DOWN);
+
+        helper.runAtTickTime(60, () -> {
+            String f = "[facing " + facing + "] ";
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.COBBLESTONE, 2, f + "input (top hopper only)");
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 2, f + "fuel (back hopper only)");
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), RED_DYE, 2, f + "additive (both side hoppers)");
+            check(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT).isEmpty(), f + "output should have been pulled out by the bottom hopper");
+            check(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT).isEmpty(), f + "byproduct should have been pulled out by the bottom hopper");
+
+            check(helper, countIn(helper, top, Items.DIRT) == 4, f + "top must refuse non-input items");
+            check(helper, countIn(helper, back, Items.COBBLESTONE) == 2, f + "back must refuse non-fuel items");
+            check(helper, countIn(helper, leftHopper, Items.COAL) == 2, f + "side must refuse non-additive items");
+            check(helper, countIn(helper, rightHopper, RED_DYE) == 0, f + "right side should have inserted its dye");
+            check(helper, countIn(helper, front, Items.COAL) == 2 && countIn(helper, front, Items.COBBLESTONE) == 2
+                    && countIn(helper, front, RED_DYE) == 2, f + "front must accept nothing");
+            check(helper, countIn(helper, bottom, Items.ANDESITE) == 2 && countIn(helper, bottom, Items.GLASS_BOTTLE) == 1,
+                    f + "bottom hopper should hold output and byproduct");
+            check(helper, countIn(helper, bottom, Items.COBBLESTONE) == 0 && countIn(helper, bottom, Items.COAL) == 0
+                    && countIn(helper, bottom, RED_DYE) == 0, f + "bottom must not extract input, fuel or additive");
+            helper.succeed();
+        });
+    }
+
+    /** Lava bucket burns only when there is work, leaves a bucket that the bottom hopper takes, and lights the block. */
+    public static void lavaBucketFuelAndLitState(GameTestHelper helper) {
+        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.LAVA_BUCKET));
+        BlockPos bottom = hopper(helper, MACHINE.below(), Direction.DOWN);
+        BlockPos abs = helper.absolutePos(MACHINE);
+
+        helper.runAtTickTime(10, () -> {
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.LAVA_BUCKET, 1, "fuel must not burn without input");
+            check(helper, !helper.getBlockState(MACHINE).getValue(GeocyclerBlock.LIT), "must not be lit without work");
+            check(helper, comparator(helper) == 0, "comparator should be 0 with empty input");
+            be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.SOUL_SOIL, 32));
+        });
+        helper.runAtTickTime(20, () -> {
+            check(helper, helper.getBlockState(MACHINE).getValue(GeocyclerBlock.LIT), "should be lit while working");
+            check(helper, be.getLitTime() > 19000, "lava should give ~20000 ticks of burn time, was " + be.getLitTime());
+            check(helper, countIn(helper, bottom, Items.BUCKET) == 1, "bottom hopper should pull the empty bucket out of the fuel slot");
+            check(helper, comparator(helper) == 1 + (int) Math.floor(32 / 64.0F * 14.0F), "comparator should track input fullness");
+            check(helper, helper.getLevel().getBlockState(abs).getLightEmission() > 0, "lit machine should emit light");
+        });
+        helper.succeedWhen(() -> check(helper, countIn(helper, bottom, Items.SOUL_SAND) == 1, "expected one soul sand in the bottom hopper"));
+    }
+
+    /** The loader's item API (pipes from other mods) must follow the same side rules as hoppers. */
+    public static void loaderItemApiSides(GameTestHelper helper) {
+        check(helper, ACCESS != null, "loader test glue did not install SidedItemAccess");
+        ServerLevel level = helper.getLevel();
+        for (Direction facing : Direction.Plane.HORIZONTAL) {
+            GeocyclerBlockEntity be = placeFacing(helper, MACHINE, facing);
+            BlockPos pos = helper.absolutePos(MACHINE);
+            Direction back = facing.getOpposite();
+            String f = "[facing " + facing + "] ";
+            for (Direction side : Direction.values()) {
+                int input = ACCESS.insert(level, pos, side, new ItemStack(Items.COBBLESTONE, 1));
+                int fuel = ACCESS.insert(level, pos, side, new ItemStack(Items.COAL, 1));
+                int additive = ACCESS.insert(level, pos, side, new ItemStack(RED_DYE, 1));
+                int junk = ACCESS.insert(level, pos, side, new ItemStack(Items.DIAMOND, 1));
+                boolean isSide = side.getAxis() != Direction.Axis.Y && side.getAxis() != facing.getAxis();
+                check(helper, input == (side == Direction.UP ? 1 : 0), f + "input insert via " + side + " = " + input);
+                check(helper, fuel == (side == back ? 1 : 0), f + "fuel insert via " + side + " = " + fuel);
+                check(helper, additive == (isSide ? 1 : 0), f + "additive insert via " + side + " = " + additive);
+                check(helper, junk == 0, f + "invalid item accepted via " + side);
+            }
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.COBBLESTONE, 1, f + "input");
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, f + "fuel");
+            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), RED_DYE, 2, f + "additive");
+
+            be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.ANDESITE, 3));
+            for (Direction side : Direction.values()) {
+                int out = ACCESS.extract(level, pos, side, Items.ANDESITE, 64);
+                int in = ACCESS.extract(level, pos, side, Items.COBBLESTONE, 64);
+                int coal = ACCESS.extract(level, pos, side, Items.COAL, 64);
+                int dye = ACCESS.extract(level, pos, side, RED_DYE, 64);
+                check(helper, out == (side == Direction.DOWN ? 3 : 0), f + "output extract via " + side + " = " + out);
+                check(helper, in + coal + dye == 0, f + "input/fuel/additive must not be extractable via " + side);
+            }
+            be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.BUCKET));
+            check(helper, ACCESS.extract(level, pos, Direction.DOWN, Items.BUCKET, 64) == 1, f + "empty bucket must leave the fuel slot downwards");
+        }
+        helper.succeed();
+    }
+
+    /** Shift-click routing and stillValid of the menu, with a mock player. */
+    public static void shiftClickRouting(GameTestHelper helper) {
+        GeocyclerBlockEntity be = place(helper);
+        Player player = helper.makeMockPlayer(GameType.SURVIVAL);
+        BlockPos abs = helper.absolutePos(POS);
+        player.setPos(abs.getX() + 0.5, abs.getY() + 1, abs.getZ() + 0.5);
+        GeocyclerMenu menu = new GeocyclerMenu(1, player.getInventory(), be, new SimpleContainerData(GeocyclerBlockEntity.DATA_COUNT));
+        check(helper, menu.stillValid(player), "menu should be valid next to the machine");
+
+        Inventory inv = player.getInventory();
+        inv.setItem(0, new ItemStack(Items.LAVA_BUCKET));
+        inv.setItem(1, new ItemStack(Items.GRAVEL, 10));
+        inv.setItem(2, new ItemStack(RED_DYE, 3));
+        inv.setItem(3, new ItemStack(Items.COAL, 5));
+        inv.setItem(4, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        int hotbar = GeocyclerBlockEntity.SLOT_COUNT + 27;
+        for (int i = 0; i < 5; i++) {
+            menu.clicked(hotbar + i, 0, ContainerInput.QUICK_MOVE, player);
+        }
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.LAVA_BUCKET, 1, "lava bucket -> fuel");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.GRAVEL, 10, "gravel -> input");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE), RED_DYE, 3, "red dye -> additive");
+        check(helper, inv.countItem(Items.COAL) == 5, "coal must stay in the inventory when the fuel slot is taken");
+        check(helper, inv.countItem(Items.POTION) == 1, "water bottle must stay in the inventory when the additive slot is taken");
+        check(helper, inv.getItem(3).isEmpty(), "coal should move from the hotbar to the main inventory");
+
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.SAND, 5));
+        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.GLASS_BOTTLE, 2));
+        menu.clicked(GeocyclerBlockEntity.SLOT_OUTPUT, 0, ContainerInput.QUICK_MOVE, player);
+        menu.clicked(GeocyclerBlockEntity.SLOT_BYPRODUCT, 0, ContainerInput.QUICK_MOVE, player);
+        menu.clicked(GeocyclerBlockEntity.SLOT_FUEL, 0, ContainerInput.QUICK_MOVE, player);
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT).isEmpty() && inv.countItem(Items.SAND) == 5, "output -> inventory");
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_BYPRODUCT).isEmpty() && inv.countItem(Items.GLASS_BOTTLE) == 2, "byproduct -> inventory");
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty() && inv.countItem(Items.LAVA_BUCKET) == 1, "fuel -> inventory");
+
+        // Output slots refuse manual insertion
+        check(helper, !menu.getSlot(GeocyclerBlockEntity.SLOT_OUTPUT).mayPlace(new ItemStack(Items.SAND)), "output slot must refuse items");
+        check(helper, !menu.getSlot(GeocyclerBlockEntity.SLOT_FUEL).mayPlace(new ItemStack(Items.GRAVEL)), "fuel slot must refuse non-fuel");
+
+        player.setPos(abs.getX() + 20.5, abs.getY(), abs.getZ() + 0.5);
+        check(helper, !menu.stillValid(player), "menu must close when the player walks away");
+        player.setPos(abs.getX() + 0.5, abs.getY() + 1, abs.getZ() + 0.5);
+        helper.destroyBlock(POS);
+        check(helper, !menu.stillValid(player), "menu must close when the block is broken");
+        helper.succeed();
+    }
+
+    /** A full byproduct slot must stall before a new charge is loaded: no additive or charge may be lost. */
+    public static void byproductFullKeepsChargeAndAdditive(GameTestHelper helper) {
+        GeocyclerBlockEntity be = place(helper);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 1));
+        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, new ItemStack(Items.DIRT, 1));
+        tick(helper, be, 50);
+        check(helper, be.getStatus() == GeocyclerStatus.BYPRODUCT_BLOCKED, "expected BYPRODUCT_BLOCKED, was " + be.getStatus());
+        check(helper, be.getChargeUses() == 0 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.POTION), "additive must not be consumed");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "fuel must not burn while blocked");
+
+        // Output overflow: a full output slot also stalls without consuming anything
+        be.setItem(GeocyclerBlockEntity.SLOT_BYPRODUCT, ItemStack.EMPTY);
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.SOUL_SOIL, 64));
+        tick(helper, be, 50);
+        check(helper, be.getStatus() == GeocyclerStatus.OUTPUT_BLOCKED, "expected OUTPUT_BLOCKED, was " + be.getStatus());
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).getCount() == 2 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.POTION),
+                "nothing may be consumed while the output is full");
+        helper.succeed();
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private static GeocyclerBlockEntity placeFacing(GameTestHelper helper, BlockPos pos, Direction facing) {
+        helper.setBlock(pos, Blocks.AIR); // a fresh block entity, even if a Geocycler was here before
+        helper.setBlock(pos, RMContent.GEOCYCLER.defaultBlockState().setValue(GeocyclerBlock.FACING, facing));
+        return helper.getBlockEntity(pos, GeocyclerBlockEntity.class);
+    }
+
+    private static BlockPos hopper(GameTestHelper helper, BlockPos pos, Direction facing, ItemStack... contents) {
+        helper.setBlock(pos, Blocks.HOPPER.defaultBlockState().setValue(HopperBlock.FACING, facing));
+        HopperBlockEntity hopper = helper.getBlockEntity(pos, HopperBlockEntity.class);
+        for (int i = 0; i < contents.length; i++) {
+            hopper.setItem(i, contents[i]);
+        }
+        return pos;
+    }
+
+    private static int countIn(GameTestHelper helper, BlockPos pos, net.minecraft.world.item.Item item) {
+        return helper.getBlockEntity(pos, HopperBlockEntity.class).countItem(item);
+    }
+
+    private static int comparator(GameTestHelper helper) {
+        BlockPos abs = helper.absolutePos(MACHINE);
+        return helper.getLevel().getBlockState(abs).getAnalogOutputSignal(helper.getLevel(), abs, Direction.NORTH);
+    }
 
     private static GeocyclerBlockEntity place(GameTestHelper helper) {
         helper.setBlock(POS, RMContent.GEOCYCLER);

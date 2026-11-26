@@ -10,9 +10,14 @@ sourceSets {
         java {
             srcDir project(':common').file('src/gametest/java')
         }
+        resources {
+            srcDir project(':common').file('src/gametest/resources')
+        }
         compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
     }
+    // Client game tests (headless client via Fabric's client game test API); run under Xvfb on CI.
+    clientGametest
 }
 
 configurations {
@@ -38,6 +43,7 @@ loom {
         }
         "${mod_id}_gametest" {
             sourceSet sourceSets.gametest
+            sourceSet sourceSets.clientGametest
         }
     }
 
@@ -66,7 +72,22 @@ loom {
             vmArg("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory.file('gametest/junit.xml').get().asFile}")
             runDir('runs/gametest')
         }
+        clientGametest {
+            client()
+            setConfigName('Fabric Client Game Test')
+            source(sourceSets.clientGametest)
+            vmArg('-Dfabric.client.gametest')
+            // Headless: SDL's offscreen driver renders through EGL (Mesa llvmpipe works), no X server needed
+            environmentVariable('SDL_VIDEO_DRIVER', 'offscreen')
+            runDir('runs/clientGametest')
+        }
     }
+}
+
+// The client source set only exists once loom.splitEnvironmentSourceSets() has run
+sourceSets.clientGametest {
+    compileClasspath += sourceSets.client.compileClasspath + sourceSets.client.output + sourceSets.main.output
+    runtimeClasspath += sourceSets.client.runtimeClasspath + sourceSets.client.output + sourceSets.main.output + sourceSets.gametest.output
 }
 
 // Common client-only sources are compiled into the Fabric client source set
@@ -89,7 +110,7 @@ tasks.named('sourcesJar', Jar) {
 
 // Implement mcgradleconventions loader attribute
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
-['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements', 'includeInternal', 'modCompileClasspath'].each { variant ->
+['apiElements', 'runtimeElements', 'sourcesElements', 'includeInternal', 'modCompileClasspath'].each { variant ->
     configurations.named(variant) {
         attributes {
             attribute(loaderAttribute, 'fabric')

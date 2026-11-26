@@ -10,6 +10,9 @@ sourceSets {
         java {
             srcDir project(':common').file('src/gametest/java')
         }
+        resources {
+            srcDir project(':common').file('src/gametest/resources')
+        }
         compileClasspath += sourceSets.main.output
         runtimeClasspath += sourceSets.main.output
     }
@@ -73,14 +76,10 @@ tasks.named('sourcesJar', Jar) {
     dependsOn(configurations.commonClientJava)
     from(configurations.commonClientJava)
 }
-tasks.named('javadoc', Javadoc).configure {
-    dependsOn(configurations.commonClientJava)
-    source(configurations.commonClientJava)
-}
 
 // Implement mcgradleconventions loader attribute
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
-['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements'].each { variant ->
+['apiElements', 'runtimeElements', 'sourcesElements'].each { variant ->
     configurations.named(variant) {
         attributes {
             attribute(loaderAttribute, 'neoforge')
