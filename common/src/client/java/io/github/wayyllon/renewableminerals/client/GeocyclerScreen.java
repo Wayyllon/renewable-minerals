@@ -295,6 +295,7 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
             }
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, bx, by, RECIPE_W, RECIPE_H);
             graphics.item(holder.value().resultStack(), bx, by + 1);
+            graphics.itemDecorations(this.font, holder.value().resultStack(), bx, by + 1);
             if (holder.value().additive().isPresent()) {
                 // small marker in the corner: this recipe needs an additive
                 graphics.fill(bx + 12, by + 2, bx + 15, by + 5, COLOR_CHARGE);
@@ -393,7 +394,10 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
 
     private static List<Component> recipeTooltip(GeocyclingRecipe recipe) {
         List<Component> lines = new ArrayList<>();
-        lines.add(recipe.resultStack().getHoverName());
+        ItemStack result = recipe.resultStack();
+        lines.add(result.getCount() > 1
+                ? Component.empty().append(result.getHoverName()).append(" x" + result.getCount())
+                : result.getHoverName());
         if (recipe.additive().isPresent()) {
             GeocyclingAdditive additive = recipe.additive().get();
             lines.add(Component.translatable("container.renewable_minerals.geocycler.additive",

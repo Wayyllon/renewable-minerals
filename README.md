@@ -60,7 +60,7 @@ capability), e.g. Pipster, can fill them. There is no hard or required dependenc
 | Bottom        | extract ← output, and empty buckets in the additive or fuel slot      | none                    |
 | Front         | none                                                                  | none                    |
 
-## Recipes (`renewable_minerals:geocycling`, 200 ticks, 1 input → 1 output)
+## Recipes (`renewable_minerals:geocycling`, 200 ticks, 1 input → 1 output, except where the result lists a count)
 
 | Input             | Additive (count consumed, operations per charge) | Result             |
 |-------------------|--------------------------------------------------|--------------------|
@@ -72,8 +72,8 @@ capability), e.g. Pipster, can fill them. There is no hard or required dependenc
 | Gravel            | –                                                | Sand               |
 | Gravel            | Water Bucket (1, 64) → Bucket                    | Dirt               |
 | Sand              | Red Dye (1, 4)                                   | Red Sand           |
-| Sand              | Water Bucket (1, 64) → Bucket                    | Clay               |
-| Red Sand          | Water Bucket (1, 64) → Bucket                    | Clay               |
+| Sand              | Water Bucket (1, 64) → Bucket                    | 4 Clay Balls       |
+| Red Sand          | Water Bucket (1, 64) → Bucket                    | 4 Clay Balls       |
 | Diorite           | Bone Meal (1, 1)                                 | Calcite            |
 | Calcite           | Water Bucket (1, 64) → Bucket                    | Dripstone Block    |
 | Cobbled Deepslate | –                                                | Tuff               |
@@ -105,7 +105,8 @@ capability), e.g. Pipster, can fill them. There is no hard or required dependenc
 `additive` is optional. Inside it, `ingredient` is a vanilla ingredient (an item id, a list or a `#tag`), `count` and
 `uses` default to 1, and `remainder` is optional. The remainder replaces the consumed additive in the additive slot, so
 if the slot would not be empty after taking `count` items (a stacked additive with a remainder), the machine stalls
-instead of losing items. `processing_time` defaults to 200.
+instead of losing items. `result` may carry a `count` (default 1, e.g. `"count": 4` for clay balls); the machine only starts an operation when
+the output slot has room for the whole count. `processing_time` defaults to 200.
 
 ## Building
 

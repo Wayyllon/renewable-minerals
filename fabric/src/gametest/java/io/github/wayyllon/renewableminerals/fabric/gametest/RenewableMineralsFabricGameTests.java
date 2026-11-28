@@ -105,6 +105,16 @@ public class RenewableMineralsFabricGameTests {
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void sandOperationYieldsFourClayBalls(GameTestHelper helper) {
+        GeocyclerTests.sandOperationYieldsFourClayBalls(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void multiCountResultStallsWhenOutputTooFull(GameTestHelper helper) {
+        GeocyclerTests.multiCountResultStallsWhenOutputTooFull(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
     public void fluidFacesAllFacings(GameTestHelper helper) {
         GeocyclerFluidTests.fluidFacesAllFacings(helper);
     }

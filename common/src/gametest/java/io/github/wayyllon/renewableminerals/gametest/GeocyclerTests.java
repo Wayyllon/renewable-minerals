@@ -87,6 +87,8 @@ public final class GeocyclerTests {
         TESTS.put("loader_item_api_sides", new Spec(GeocyclerTests::loaderItemApiSides, SHORT_TEST_TICKS));
         TESTS.put("shift_click_routing", new Spec(GeocyclerTests::shiftClickRouting, SHORT_TEST_TICKS));
         TESTS.put("remainder_and_output_stalls", new Spec(GeocyclerTests::remainderAndOutputStalls, SHORT_TEST_TICKS));
+        TESTS.put("sand_operation_yields_four_clay_balls", new Spec(GeocyclerTests::sandOperationYieldsFourClayBalls, SHORT_TEST_TICKS));
+        TESTS.put("multi_count_result_stalls_when_output_too_full", new Spec(GeocyclerTests::multiCountResultStallsWhenOutputTooFull, SHORT_TEST_TICKS));
     }
 
     private static final Item RED_DYE = Items.DYE.pick(DyeColor.RED);
@@ -107,7 +109,11 @@ public final class GeocyclerTests {
             check(helper, holder.value() instanceof GeocyclingRecipe, "recipe " + key.identifier() + " has wrong type");
             GeocyclingRecipe recipe = (GeocyclingRecipe) holder.value();
             check(helper, recipe.processingTime() == 200, name + ": processing_time != 200");
-            check(helper, recipe.resultStack().getCount() == 1, name + ": result count != 1");
+            int expected = name.endsWith("_to_clay") ? 4 : 1;
+            check(helper, recipe.resultStack().getCount() == expected, name + ": result count != " + expected);
+            if (expected == 4) {
+                check(helper, recipe.resultStack().is(Items.CLAY_BALL), name + ": result must be clay balls");
+            }
         }
         long shipped = GeocyclingRecipes.all(level).stream()
                 .filter(h -> h.id().identifier().getNamespace().equals(RMContent.GEOCYCLER_ID.getNamespace())).count();
@@ -497,6 +503,46 @@ public final class GeocyclerTests {
         check(helper, be.getStatus() == GeocyclerStatus.OUTPUT_BLOCKED, "expected OUTPUT_BLOCKED, was " + be.getStatus());
         check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).getCount() == 2 && be.getItem(GeocyclerBlockEntity.SLOT_ADDITIVE).is(Items.WATER_BUCKET),
                 "nothing may be consumed while the output is full");
+        helper.succeed();
+    }
+
+    public static void sandOperationYieldsFourClayBalls(GameTestHelper helper) {
+        GeocyclerBlockEntity be = place(helper);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.SAND, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 1));
+        select(helper, be, "sand_to_clay");
+        tick(helper, be, 200);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.CLAY_BALL, 4, "one operation");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.SAND, 1, "one sand consumed");
+        tick(helper, be, 200);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.CLAY_BALL, 8, "two operations");
+        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT).isEmpty(), "all sand consumed");
+        helper.succeed();
+    }
+
+    public static void multiCountResultStallsWhenOutputTooFull(GameTestHelper helper) {
+        GeocyclerBlockEntity be = place(helper);
+        be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.RED_SAND, 2));
+        be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
+        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 1));
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.CLAY_BALL, 61));
+        select(helper, be, "red_sand_to_clay");
+        tick(helper, be, 400);
+        check(helper, be.getStatus() == GeocyclerStatus.OUTPUT_BLOCKED, "expected OUTPUT_BLOCKED, was " + be.getStatus());
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.CLAY_BALL, 61, "nothing inserted, nothing voided");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.RED_SAND, 2, "input untouched");
+        check(helper, be.getChargeUses() == 0, "no charge may be used while blocked");
+
+        // Exactly 4 free slots' worth of room resumes it and fills the stack exactly
+        be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, new ItemStack(Items.CLAY_BALL, 60));
+        tick(helper, be, 200);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.CLAY_BALL, 64, "resumed with room for exactly 4");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.RED_SAND, 1, "one input consumed");
+        // Full again: stalls
+        tick(helper, be, 300);
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_OUTPUT), Items.CLAY_BALL, 64, "full output unchanged");
+        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_INPUT), Items.RED_SAND, 1, "second input waits");
         helper.succeed();
     }
 
