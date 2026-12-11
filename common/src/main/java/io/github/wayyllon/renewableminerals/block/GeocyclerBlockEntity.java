@@ -15,77 +15,66 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.ContainerHelper;
-import net.minecraft.world.Containers;
 import net.minecraft.world.WorldlyContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.ItemStackTemplate;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.CookingFuel;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.Recipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.entity.BaseContainerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ValueInput;
 import net.minecraft.world.level.storage.ValueOutput;
-import net.minecraft.world.level.storage.loot.providers.number.ints.ResolvableInt;
 import org.jspecify.annotations.Nullable;
 
 public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements WorldlyContainer {
     public static final int SLOT_INPUT = 0;
     public static final int SLOT_ADDITIVE = 1;
-    public static final int SLOT_FUEL = 2;
-    public static final int SLOT_OUTPUT = 3;
-    public static final int SLOT_COUNT = 4;
+    public static final int SLOT_OUTPUT = 2;
+    public static final int SLOT_COUNT = 3;
+    /** Slot count and output slot index of saves from before the fuel slot was removed (input, additive, fuel, output). */
+    private static final int LEGACY_SLOT_COUNT = 4;
+    private static final int LEGACY_SLOT_OUTPUT = 3;
 
-    public static final int DATA_LIT_TIME = 0;
-    public static final int DATA_LIT_DURATION = 1;
-    public static final int DATA_PROGRESS = 2;
-    public static final int DATA_TOTAL_TIME = 3;
-    public static final int DATA_CHARGE_USES = 4;
-    public static final int DATA_CHARGE_MAX = 5;
-    public static final int DATA_SELECTED_RECIPE = 6;
-    public static final int DATA_ACTIVE_RECIPE = 7;
-    public static final int DATA_STATUS = 8;
+    public static final int DATA_PROGRESS = 0;
+    public static final int DATA_TOTAL_TIME = 1;
+    public static final int DATA_CHARGE_USES = 2;
+    public static final int DATA_CHARGE_MAX = 3;
+    public static final int DATA_SELECTED_RECIPE = 4;
+    public static final int DATA_ACTIVE_RECIPE = 5;
+    public static final int DATA_STATUS = 6;
     /** Raw item-registry id of the stored charge's item (0 = air when there is no charge); used for the gauge tooltip. */
-    public static final int DATA_CHARGE_ITEM = 9;
-    /** Raw fluid-registry ids and amounts (whole millibuckets, fits a data slot's 16 bits) of the two tanks. */
-    public static final int DATA_FUEL_FLUID = 10;
-    public static final int DATA_FUEL_AMOUNT = 11;
-    public static final int DATA_ADDITIVE_FLUID = 12;
-    public static final int DATA_ADDITIVE_AMOUNT = 13;
-    public static final int DATA_COUNT = 14;
-
-    /** Fuel is drawn from the fuel tank in tenths of a bucket, each worth a tenth of the bucket item's burn time. */
-    public static final int FUEL_STEPS_PER_BUCKET = 10;
-    public static final long FUEL_STEP = GeocyclerFluidTank.BUCKET / FUEL_STEPS_PER_BUCKET;
+    public static final int DATA_CHARGE_ITEM = 7;
+    /** Raw potion-registry id + 1 of the stored charge's potion contents (0 = none), so a water bottle shows as one. */
+    public static final int DATA_CHARGE_POTION = 8;
+    /** Raw fluid-registry id and amount (whole millibuckets, fits a data slot's 16 bits) of the additive tank. */
+    public static final int DATA_ADDITIVE_FLUID = 9;
+    public static final int DATA_ADDITIVE_AMOUNT = 10;
+    public static final int DATA_COUNT = 11;
 
     private static final int[] SLOTS_TOP = {SLOT_INPUT};
-    private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_ADDITIVE, SLOT_FUEL};
-    private static final int[] SLOTS_BACK = {SLOT_FUEL};
+    private static final int[] SLOTS_BOTTOM = {SLOT_OUTPUT, SLOT_ADDITIVE};
+    /** Back, left and right all feed the secondary (additive) input. */
     private static final int[] SLOTS_SIDE = {SLOT_ADDITIVE};
     private static final int[] SLOTS_NONE = {};
 
     // Keys of state that must not travel with an item (pick-block with data, loot copy functions).
-    private static final String KEY_LIT_TIME = "lit_time_remaining";
-    private static final String KEY_LIT_DURATION = "lit_total_time";
+    /** Only written by versions that still had fuel; its presence marks a save with the old 4-slot layout. */
+    private static final String KEY_LEGACY_LIT_TIME = "lit_time_remaining";
     private static final String KEY_PROGRESS = "progress";
     private static final String KEY_TOTAL_TIME = "total_time";
     private static final String KEY_CHARGE_ITEM = "charge_item";
     private static final String KEY_CHARGE_USES = "charge_uses";
     private static final String KEY_CHARGE_MAX = "charge_max";
     private static final String KEY_SELECTED_RECIPE = "selected_recipe";
-    private static final String KEY_FUEL_TANK = "fuel_tank";
     private static final String KEY_ADDITIVE_TANK = "additive_tank";
 
     private NonNullList<ItemStack> items = NonNullList.withSize(SLOT_COUNT, ItemStack.EMPTY);
-    private int litTime;
-    private int litDuration;
     private int progress;
     private int totalTime = GeocyclingRecipe.DEFAULT_PROCESSING_TIME;
     private ItemStack chargeItem = ItemStack.EMPTY;
@@ -94,12 +83,10 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     private @Nullable ResourceKey<Recipe<?>> selectedRecipe;
     private @Nullable ResourceKey<Recipe<?>> progressRecipe;
     private GeocyclerStatus status = GeocyclerStatus.NO_INPUT;
-    /** Takes fluids whose bucket item is a furnace fuel (lava). Nothing once the block is gone (stale pipe caches). */
-    private final GeocyclerFluidTank fuelTank = new GeocyclerFluidTank(
-            fluid -> !this.isRemoved() && isFuel(new ItemStack(fluid.getBucket())), this::setChanged);
     /**
      * Takes fluids whose bucket item is the additive of at least one geocycling recipe (water), consumed one at a time
-     * (count 1): only those can ever be charged from the tank, so nothing else may get stuck in it.
+     * (count 1): only those can ever be charged from the tank, so nothing else may get stuck in it. Nothing once the
+     * block is gone (stale pipe caches).
      */
     private final GeocyclerFluidTank additiveTank = new GeocyclerFluidTank(
             fluid -> !this.isRemoved() && GeocyclingRecipes.isSingleAdditive(this.level, new ItemStack(fluid.getBucket())), this::setChanged);
@@ -109,8 +96,6 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         public int get(int id) {
             GeocyclerBlockEntity be = GeocyclerBlockEntity.this;
             return switch (id) {
-                case DATA_LIT_TIME -> be.litTime;
-                case DATA_LIT_DURATION -> be.litDuration;
                 case DATA_PROGRESS -> be.progress;
                 case DATA_TOTAL_TIME -> be.totalTime;
                 case DATA_CHARGE_USES -> be.chargeUses;
@@ -119,8 +104,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
                 case DATA_ACTIVE_RECIPE -> GeocyclingRecipes.indexOf(be.level, be.resolveRecipe());
                 case DATA_STATUS -> be.status.ordinal();
                 case DATA_CHARGE_ITEM -> BuiltInRegistries.ITEM.getId(be.chargeItem.getItem());
-                case DATA_FUEL_FLUID -> BuiltInRegistries.FLUID.getId(be.fuelTank.getFluid());
-                case DATA_FUEL_AMOUNT -> be.fuelTank.getAmountMb();
+                case DATA_CHARGE_POTION -> be.chargePotionId();
                 case DATA_ADDITIVE_FLUID -> BuiltInRegistries.FLUID.getId(be.additiveTank.getFluid());
                 case DATA_ADDITIVE_AMOUNT -> be.additiveTank.getAmountMb();
                 default -> 0;
@@ -146,10 +130,6 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
 
     public static void serverTick(ServerLevel level, BlockPos pos, BlockState state, GeocyclerBlockEntity be) {
         boolean changed = false;
-        boolean wasLit = be.litTime > 0;
-        if (wasLit) {
-            be.litTime--;
-        }
 
         RecipeHolder<GeocyclingRecipe> recipe = be.resolveRecipe();
         GeocyclerStatus newStatus = be.idleStatus();
@@ -162,51 +142,26 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         }
 
         if (recipe != null && newStatus == GeocyclerStatus.RUNNING) {
-            if (be.litTime <= 0) {
-                // The fuel tank first, a tenth of a bucket at a time; then the fuel slot
-                int burn = be.burnFromFuelTank(level);
-                if (burn <= 0) {
-                    ItemStack fuel = be.items.get(SLOT_FUEL);
-                    burn = be.getBurnDuration(level, fuel);
-                    if (burn > 0) {
-                        consumeFuel(level, pos, be.items, fuel);
-                    }
-                }
-                if (burn > 0) {
-                    be.litTime = burn;
-                    be.litDuration = burn;
-                    changed = true;
-                } else {
-                    newStatus = GeocyclerStatus.NO_FUEL;
-                    be.progress = Math.max(0, be.progress - 2);
-                }
+            // No fuel: the machine runs whenever it has an input, any additive it needs and room for the result.
+            GeocyclingRecipe value = recipe.value();
+            if (be.loadChargeIfNeeded(value)) {
+                changed = true;
             }
-
-            if (be.litTime > 0) {
-                GeocyclingRecipe value = recipe.value();
-                if (be.loadChargeIfNeeded(value)) {
-                    changed = true;
-                }
-                be.totalTime = value.processingTime();
-                be.progress++;
-                if (be.progress >= be.totalTime) {
-                    be.progress = 0;
-                    be.finishOperation(value);
-                    changed = true;
-                }
+            be.totalTime = value.processingTime();
+            be.progress++;
+            if (be.progress >= be.totalTime) {
+                be.progress = 0;
+                be.finishOperation(value);
+                changed = true;
             }
-        } else if (be.litTime > 0) {
-            be.progress = 0;
         } else if (be.progress > 0) {
             be.progress = Math.max(0, be.progress - 2);
         }
 
-        if (newStatus != be.status) {
-            be.status = newStatus;
-        }
+        be.status = newStatus;
 
-        boolean isLit = be.litTime > 0;
-        if (wasLit != isLit) {
+        boolean isLit = newStatus == GeocyclerStatus.RUNNING;
+        if (state.getValue(GeocyclerBlock.LIT) != isLit) {
             changed = true;
             state = state.setValue(GeocyclerBlock.LIT, isLit);
             level.setBlock(pos, state, 3);
@@ -260,56 +215,67 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         if (!canMerge(this.items.get(SLOT_OUTPUT), result, this.getMaxStackSize())) {
             return GeocyclerStatus.OUTPUT_BLOCKED;
         }
-        Optional<GeocyclingAdditive> additive = recipe.additive();
-        if (additive.isPresent() && !this.hasUsableCharge(additive.get()) && !this.canChargeFromTank(additive.get())) {
-            GeocyclingAdditive a = additive.get();
+        if (recipe.needsAdditive() && !this.hasUsableCharge(recipe) && this.tankAdditive(recipe).isEmpty()) {
             ItemStack slot = this.items.get(SLOT_ADDITIVE);
-            if (!a.test(slot) || slot.getCount() < a.count()) {
+            Optional<GeocyclingAdditive> additive = recipe.additiveFor(slot);
+            if (additive.isEmpty() || slot.getCount() < additive.get().count()) {
                 return GeocyclerStatus.NO_ADDITIVE;
             }
             // The remainder replaces the consumed additive in its slot, so that slot has to end up empty.
-            if (a.remainder().isPresent() && slot.getCount() != a.count()) {
+            if (additive.get().remainder().isPresent() && slot.getCount() != additive.get().count()) {
                 return GeocyclerStatus.ADDITIVE_BLOCKED;
             }
         }
         return GeocyclerStatus.RUNNING;
     }
 
-    private boolean hasUsableCharge(GeocyclingAdditive additive) {
-        return this.chargeUses > 0 && additive.test(this.chargeItem);
+    /** True if a stored charge is left and it came from any of the recipe's additive alternatives. */
+    private boolean hasUsableCharge(GeocyclingRecipe recipe) {
+        return this.chargeUses > 0 && recipe.additiveFor(this.chargeItem).isPresent();
     }
 
     /**
-     * True if the additive tank holds a full bucket of a fluid whose bucket item is this additive. Only for additives
-     * consumed one at a time ({@code count == 1}): one bucket of fluid stands for exactly one bucket item.
+     * The additive alternative a full bucket in the additive tank stands for, if the tank holds one: one whose bucket
+     * item matches and that is consumed one at a time ({@code count == 1}), since one bucket of fluid is exactly one
+     * bucket item.
      */
-    private boolean canChargeFromTank(GeocyclingAdditive additive) {
-        if (additive.count() != 1 || this.additiveTank.getAmount() < GeocyclerFluidTank.BUCKET) {
-            return false;
+    private Optional<GeocyclingAdditive> tankAdditive(GeocyclingRecipe recipe) {
+        if (this.additiveTank.getAmount() < GeocyclerFluidTank.BUCKET) {
+            return Optional.empty();
         }
         Item bucket = GeocyclerFluidTank.bucketOf(this.additiveTank.getFluid());
-        return bucket != Items.AIR && additive.test(new ItemStack(bucket));
+        if (bucket == Items.AIR) {
+            return Optional.empty();
+        }
+        ItemStack stack = new ItemStack(bucket);
+        for (GeocyclingAdditive additive : recipe.additives()) {
+            if (additive.count() == 1 && additive.test(stack)) {
+                return Optional.of(additive);
+            }
+        }
+        return Optional.empty();
     }
 
     /**
      * Loads a new charge if the recipe needs one and none usable is stored: from a full bucket in the additive tank
-     * first (no remainder item, the "bucket" was never an item), otherwise from the additive slot.
+     * first (no remainder item, the "bucket" was never an item), otherwise from the additive slot. The charge lasts as
+     * many operations as the alternative it came from (e.g. 64 for a water bucket, 32 for a water bottle).
      */
     private boolean loadChargeIfNeeded(GeocyclingRecipe recipe) {
-        Optional<GeocyclingAdditive> optional = recipe.additive();
-        if (optional.isEmpty() || this.hasUsableCharge(optional.get())) {
+        if (!recipe.needsAdditive() || this.hasUsableCharge(recipe)) {
             return false;
         }
-        GeocyclingAdditive additive = optional.get();
-        if (this.canChargeFromTank(additive)) {
+        Optional<GeocyclingAdditive> fromTank = this.tankAdditive(recipe);
+        if (fromTank.isPresent()) {
             this.chargeItem = new ItemStack(GeocyclerFluidTank.bucketOf(this.additiveTank.getFluid()));
             this.additiveTank.drain(GeocyclerFluidTank.BUCKET);
-            this.chargeUses = additive.uses();
-            this.chargeMax = additive.uses();
+            this.chargeUses = fromTank.get().uses();
+            this.chargeMax = fromTank.get().uses();
             return true;
         }
         ItemStack slot = this.items.get(SLOT_ADDITIVE);
-        // checkCanProcess guarantees there are enough items, and exactly `count` of them if there is a remainder.
+        // checkCanProcess guarantees a matching alternative with enough items, and exactly `count` if there is a remainder.
+        GeocyclingAdditive additive = recipe.additiveFor(slot).orElseThrow();
         this.chargeItem = slot.copyWithCount(1);
         slot.shrink(additive.count());
         this.chargeUses = additive.uses();
@@ -330,7 +296,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
             output.grow(result.getCount());
         }
         this.items.get(SLOT_INPUT).shrink(1);
-        if (recipe.additive().isPresent()) {
+        if (recipe.needsAdditive()) {
             this.chargeUses--;
             if (this.chargeUses <= 0) {
                 this.clearCharge();
@@ -354,48 +320,10 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         return existing.getCount() + incoming.getCount() <= Math.min(containerMax, existing.getMaxStackSize());
     }
 
-    private static void consumeFuel(ServerLevel level, BlockPos pos, NonNullList<ItemStack> items, ItemStack fuel) {
-        Item fuelItem = fuel.getItem();
-        ItemStackTemplate remainder = fuelItem.getCraftingRemainder();
-        ItemStack newFuel = fuel;
-        fuel.shrink(1);
-        if (remainder != null) {
-            if (fuel.isEmpty()) {
-                newFuel = remainder.create();
-            } else {
-                Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), remainder.create());
-            }
-        }
-        items.set(SLOT_FUEL, newFuel);
-    }
-
-    /**
-     * Draws one step (a tenth of a bucket) from the fuel tank and returns its burn time: a tenth of the burn time of the
-     * fluid's bucket item. Returns 0 and takes nothing if the tank holds less than a step or the fluid gives no heat.
-     */
-    private int burnFromFuelTank(ServerLevel level) {
-        if (this.fuelTank.getAmount() < FUEL_STEP) {
-            return 0;
-        }
-        Item bucket = GeocyclerFluidTank.bucketOf(this.fuelTank.getFluid());
-        int perStep = bucket == Items.AIR ? 0 : this.getBurnDuration(level, new ItemStack(bucket)) / FUEL_STEPS_PER_BUCKET;
-        if (perStep <= 0) {
-            return 0;
-        }
-        this.fuelTank.drain(FUEL_STEP);
-        return perStep;
-    }
-
-    /** Burn time from vanilla's {@code minecraft:cooking_fuel} item component (data-driven since 26.3). */
-    protected int getBurnDuration(ServerLevel level, ItemStack fuel) {
-        if (fuel.isEmpty()) {
-            return 0;
-        }
-        return ResolvableInt.getFromItem(fuel, DataComponents.COOKING_FUEL, CookingFuel::burnTime, this.getLootContext(level), 0);
-    }
-
-    public static boolean isFuel(ItemStack stack) {
-        return stack.has(DataComponents.COOKING_FUEL);
+    /** Raw potion-registry id + 1 of the charge item's potion contents, 0 if it has none. */
+    private int chargePotionId() {
+        PotionContents contents = this.chargeItem.get(DataComponents.POTION_CONTENTS);
+        return contents == null ? 0 : contents.potion().map(p -> BuiltInRegistries.POTION.getId(p.value()) + 1).orElse(0);
     }
 
     // ---------------------------------------------------------------- recipe selection
@@ -432,31 +360,19 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         return this.chargeItem;
     }
 
-    public GeocyclerFluidTank getFuelTank() {
-        return this.fuelTank;
-    }
-
     public GeocyclerFluidTank getAdditiveTank() {
         return this.additiveTank;
     }
 
     /**
-     * The tank that pipes may fill through a face: BACK the fuel tank, LEFT/RIGHT the additive tank, anything else
-     * (top, bottom, front, or no side) none. Loader glue exposes only this, and only for insertion.
+     * The tank that pipes may fill through a face: BACK/LEFT/RIGHT the additive tank, anything else (top, bottom, front,
+     * or no side) none. Loader glue exposes only this, and only for insertion.
      */
     public @Nullable GeocyclerFluidTank getTankForFace(@Nullable Direction side) {
         if (side == null || side.getAxis() == Direction.Axis.Y) {
             return null;
         }
-        Direction facing = this.getBlockState().getValue(GeocyclerBlock.FACING);
-        if (side == facing) {
-            return null;
-        }
-        return side == facing.getOpposite() ? this.fuelTank : this.additiveTank;
-    }
-
-    public int getLitTime() {
-        return this.litTime;
+        return side == this.getBlockState().getValue(GeocyclerBlock.FACING) ? null : this.additiveTank;
     }
 
     public int getProgress() {
@@ -482,9 +398,16 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     protected void loadAdditional(ValueInput input) {
         super.loadAdditional(input);
         this.items = NonNullList.withSize(this.getContainerSize(), ItemStack.EMPTY);
-        ContainerHelper.loadAllItems(input, this.items);
-        this.litTime = input.getIntOr(KEY_LIT_TIME, 0);
-        this.litDuration = input.getIntOr(KEY_LIT_DURATION, 0);
+        if (input.getInt(KEY_LEGACY_LIT_TIME).isPresent()) {
+            // Saved with the old fuel slot at index 2: keep input, additive and output; the fuel (and fuel tank) is gone.
+            NonNullList<ItemStack> legacy = NonNullList.withSize(LEGACY_SLOT_COUNT, ItemStack.EMPTY);
+            ContainerHelper.loadAllItems(input, legacy);
+            this.items.set(SLOT_INPUT, legacy.get(SLOT_INPUT));
+            this.items.set(SLOT_ADDITIVE, legacy.get(SLOT_ADDITIVE));
+            this.items.set(SLOT_OUTPUT, legacy.get(LEGACY_SLOT_OUTPUT));
+        } else {
+            ContainerHelper.loadAllItems(input, this.items);
+        }
         this.progress = input.getIntOr(KEY_PROGRESS, 0);
         this.totalTime = input.getIntOr(KEY_TOTAL_TIME, GeocyclingRecipe.DEFAULT_PROCESSING_TIME);
         this.chargeItem = input.read(KEY_CHARGE_ITEM, ItemStack.CODEC).orElse(ItemStack.EMPTY);
@@ -494,7 +417,6 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         if (this.chargeItem.isEmpty()) {
             this.clearCharge();
         }
-        this.fuelTank.restore(input.read(KEY_FUEL_TANK, GeocyclerFluidTank.Snapshot.CODEC).orElse(GeocyclerFluidTank.Snapshot.EMPTY));
         this.additiveTank.restore(input.read(KEY_ADDITIVE_TANK, GeocyclerFluidTank.Snapshot.CODEC).orElse(GeocyclerFluidTank.Snapshot.EMPTY));
     }
 
@@ -502,15 +424,12 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     protected void saveAdditional(ValueOutput output) {
         super.saveAdditional(output);
         ContainerHelper.saveAllItems(output, this.items);
-        output.putInt(KEY_LIT_TIME, this.litTime);
-        output.putInt(KEY_LIT_DURATION, this.litDuration);
         output.putInt(KEY_PROGRESS, this.progress);
         output.putInt(KEY_TOTAL_TIME, this.totalTime);
         output.storeNullable(KEY_CHARGE_ITEM, ItemStack.CODEC, this.chargeItem.isEmpty() ? null : this.chargeItem);
         output.putInt(KEY_CHARGE_USES, this.chargeUses);
         output.putInt(KEY_CHARGE_MAX, this.chargeMax);
         output.storeNullable(KEY_SELECTED_RECIPE, Recipe.KEY_CODEC, this.selectedRecipe);
-        output.storeNullable(KEY_FUEL_TANK, GeocyclerFluidTank.Snapshot.CODEC, this.fuelTank.isEmpty() ? null : this.fuelTank.snapshot());
         output.storeNullable(KEY_ADDITIVE_TANK, GeocyclerFluidTank.Snapshot.CODEC, this.additiveTank.isEmpty() ? null : this.additiveTank.snapshot());
     }
 
@@ -518,15 +437,15 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
     @Override
     public void removeComponentsFromTag(ValueOutput output) {
         super.removeComponentsFromTag(output);
-        output.discard(KEY_LIT_TIME);
-        output.discard(KEY_LIT_DURATION);
+        output.discard(KEY_LEGACY_LIT_TIME);
         output.discard(KEY_PROGRESS);
         output.discard(KEY_TOTAL_TIME);
         output.discard(KEY_CHARGE_ITEM);
         output.discard(KEY_CHARGE_USES);
         output.discard(KEY_CHARGE_MAX);
         output.discard(KEY_SELECTED_RECIPE);
-        output.discard(KEY_FUEL_TANK);
+        output.discard("lit_total_time");
+        output.discard("fuel_tank");
         output.discard(KEY_ADDITIVE_TANK);
     }
 
@@ -572,7 +491,6 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         return switch (slot) {
             case SLOT_INPUT -> GeocyclingRecipes.isInput(this.level, stack);
             case SLOT_ADDITIVE -> GeocyclingRecipes.isAdditive(this.level, stack);
-            case SLOT_FUEL -> isFuel(stack);
             default -> false;
         };
     }
@@ -585,14 +503,7 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
         if (side == Direction.DOWN) {
             return SLOTS_BOTTOM;
         }
-        Direction facing = this.getBlockState().getValue(GeocyclerBlock.FACING);
-        if (side == facing) {
-            return SLOTS_NONE;
-        }
-        if (side == facing.getOpposite()) {
-            return SLOTS_BACK;
-        }
-        return SLOTS_SIDE;
+        return side == this.getBlockState().getValue(GeocyclerBlock.FACING) ? SLOTS_NONE : SLOTS_SIDE;
     }
 
     @Override
@@ -617,7 +528,6 @@ public class GeocyclerBlockEntity extends BaseContainerBlockEntity implements Wo
             case SLOT_OUTPUT -> true;
             // Leftovers such as empty buckets, but never a usable additive
             case SLOT_ADDITIVE -> !GeocyclingRecipes.isAdditive(this.level, stack);
-            case SLOT_FUEL -> stack.is(ItemTags.FURNACE_FUEL_BOTTOM_TAKEABLE);
             default -> false;
         };
     }

@@ -3,19 +3,16 @@
   "container.renewable_minerals.geocycler": "Geocycler",
   "container.renewable_minerals.geocycler.charge": "%s: %s/%s operations",
   "container.renewable_minerals.geocycler.no_charge": "No additive charge",
-  "container.renewable_minerals.geocycler.additive": "Additive: %sx %s",
-  "container.renewable_minerals.geocycler.additive_uses": "One charge lasts %s operation(s)",
+  "container.renewable_minerals.geocycler.additive": "Additive: %sx %s (%s operations)",
   "container.renewable_minerals.geocycler.no_additive": "No additive needed",
   "container.renewable_minerals.geocycler.status.running": "Working",
   "container.renewable_minerals.geocycler.status.no_input": "Idle: no input",
   "container.renewable_minerals.geocycler.status.no_recipe": "Stalled: no recipe for this input",
   "container.renewable_minerals.geocycler.status.select_recipe": "Stalled: select a recipe",
   "container.renewable_minerals.geocycler.status.no_additive": "Stalled: additive missing",
-  "container.renewable_minerals.geocycler.status.no_fuel": "Stalled: no fuel",
   "container.renewable_minerals.geocycler.status.output_blocked": "Stalled: output slot full",
   "container.renewable_minerals.geocycler.status.additive_blocked": "Stalled: remove extra additives",
-  "container.renewable_minerals.geocycler.fuel_tank": "Fuel tank: %s %s / %s mB",
-  "container.renewable_minerals.geocycler.fuel_tank_empty": "Fuel tank: Empty",
   "container.renewable_minerals.geocycler.additive_tank": "Tank: %s %s / %s mB",
-  "container.renewable_minerals.geocycler.additive_tank_empty": "Tank: Empty"
+  "container.renewable_minerals.geocycler.additive_tank_empty": "Tank: Empty",
+  "container.renewable_minerals.geocycler.additive_or": "or %sx %s (%s operations)"
 }

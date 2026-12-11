@@ -1,14 +1,26 @@
 {
   "type": "renewable_minerals:geocycling",
   "input": "minecraft:red_sand",
-  "additive": {
-    "ingredient": "minecraft:water_bucket",
-    "count": 1,
-    "uses": 64,
-    "remainder": {
-      "id": "minecraft:bucket"
+  "additive": [
+    {
+      "ingredient": "minecraft:water_bucket",
+      "count": 1,
+      "uses": 64,
+      "remainder": {
+        "id": "minecraft:bucket"
+      }
+    },
+    {
+      "ingredient": "minecraft:potion",
+      "components": {
+        "minecraft:potion_contents": {
+          "potion": "minecraft:water"
+        }
+      },
+      "count": 1,
+      "uses": 32
     }
-  },
+  ],
   "result": {
     "id": "minecraft:clay_ball",
     "count": 4

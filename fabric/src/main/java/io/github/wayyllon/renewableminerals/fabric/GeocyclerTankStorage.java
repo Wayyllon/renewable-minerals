@@ -32,7 +32,7 @@ public final class GeocyclerTankStorage extends SnapshotParticipant<GeocyclerFlu
         return storage;
     }
 
-    /** BACK → fuel tank, LEFT/RIGHT → additive tank; top, bottom, front and the null side expose nothing. */
+    /** BACK/LEFT/RIGHT → additive tank; top, bottom, front and the null side expose nothing. */
     public static void register(BlockEntityType<GeocyclerBlockEntity> type) {
         FluidStorage.SIDED.registerForBlockEntity((be, side) -> {
             GeocyclerFluidTank tank = be.getTankForFace(side);

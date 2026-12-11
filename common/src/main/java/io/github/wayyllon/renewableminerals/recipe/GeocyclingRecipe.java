@@ -3,6 +3,7 @@ package io.github.wayyllon.renewableminerals.recipe;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.github.wayyllon.renewableminerals.registry.RMContent;
+import java.util.List;
 import java.util.Optional;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
@@ -21,25 +22,30 @@ import net.minecraft.world.level.Level;
 
 /**
  * {@code renewable_minerals:geocycling}: one input item becomes one result item, optionally using an additive charge.
+ * {@code additive} is one additive or a list of alternatives (any one of them will do); empty when none is needed.
  */
-public record GeocyclingRecipe(Ingredient input, Optional<GeocyclingAdditive> additive, ItemStackTemplate result, int processingTime)
+public record GeocyclingRecipe(Ingredient input, List<GeocyclingAdditive> additives, ItemStackTemplate result, int processingTime)
         implements Recipe<SingleRecipeInput> {
     public static final int DEFAULT_PROCESSING_TIME = 200;
 
     public static final MapCodec<GeocyclingRecipe> MAP_CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
             Ingredient.CODEC.fieldOf("input").forGetter(GeocyclingRecipe::input),
-            GeocyclingAdditive.CODEC.optionalFieldOf("additive").forGetter(GeocyclingRecipe::additive),
+            ExtraCodecs.compactListCodec(GeocyclingAdditive.CODEC).optionalFieldOf("additive", List.of()).forGetter(GeocyclingRecipe::additives),
             ItemStackTemplate.CODEC.fieldOf("result").forGetter(GeocyclingRecipe::result),
             ExtraCodecs.POSITIVE_INT.optionalFieldOf("processing_time", DEFAULT_PROCESSING_TIME).forGetter(GeocyclingRecipe::processingTime)
     ).apply(i, GeocyclingRecipe::new));
 
     public static final StreamCodec<RegistryFriendlyByteBuf, GeocyclingRecipe> STREAM_CODEC = StreamCodec.composite(
             Ingredient.CONTENTS_STREAM_CODEC, GeocyclingRecipe::input,
-            ByteBufCodecs.optional(GeocyclingAdditive.STREAM_CODEC), GeocyclingRecipe::additive,
+            GeocyclingAdditive.STREAM_CODEC.apply(ByteBufCodecs.list()), GeocyclingRecipe::additives,
             ItemStackTemplate.STREAM_CODEC, GeocyclingRecipe::result,
             ByteBufCodecs.VAR_INT, GeocyclingRecipe::processingTime,
             GeocyclingRecipe::new
     );
+
+    public GeocyclingRecipe {
+        additives = List.copyOf(additives);
+    }
 
     public static final RecipeSerializer<GeocyclingRecipe> SERIALIZER = new RecipeSerializer<>(MAP_CODEC, STREAM_CODEC);
 
@@ -50,6 +56,20 @@ public record GeocyclingRecipe(Ingredient input, Optional<GeocyclingAdditive> ad
 
     public boolean matchesInput(ItemStack stack) {
         return !stack.isEmpty() && this.input.test(stack);
+    }
+
+    public boolean needsAdditive() {
+        return !this.additives.isEmpty();
+    }
+
+    /** The first additive alternative that accepts the stack. */
+    public Optional<GeocyclingAdditive> additiveFor(ItemStack stack) {
+        for (GeocyclingAdditive additive : this.additives) {
+            if (additive.test(stack)) {
+                return Optional.of(additive);
+            }
+        }
+        return Optional.empty();
     }
 
     @Override

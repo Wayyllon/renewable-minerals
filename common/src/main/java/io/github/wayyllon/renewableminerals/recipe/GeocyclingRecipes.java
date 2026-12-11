@@ -84,7 +84,7 @@ public final class GeocyclingRecipes {
             return false;
         }
         for (RecipeHolder<GeocyclingRecipe> holder : all(level)) {
-            if (holder.value().additive().map(a -> a.test(stack)).orElse(false)) {
+            if (holder.value().additiveFor(stack).isPresent()) {
                 return true;
             }
         }
@@ -101,8 +101,10 @@ public final class GeocyclingRecipes {
             return false;
         }
         for (RecipeHolder<GeocyclingRecipe> holder : all(level)) {
-            if (holder.value().additive().map(a -> a.count() == 1 && a.test(stack)).orElse(false)) {
-                return true;
+            for (GeocyclingAdditive a : holder.value().additives()) {
+                if (a.count() == 1 && a.test(stack)) {
+                    return true;
+                }
             }
         }
         return false;

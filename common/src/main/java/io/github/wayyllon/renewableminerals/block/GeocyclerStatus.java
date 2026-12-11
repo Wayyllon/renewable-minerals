@@ -7,7 +7,6 @@ public enum GeocyclerStatus {
     NO_RECIPE("no_recipe"),
     SELECT_RECIPE("select_recipe"),
     NO_ADDITIVE("no_additive"),
-    NO_FUEL("no_fuel"),
     OUTPUT_BLOCKED("output_blocked"),
     ADDITIVE_BLOCKED("additive_blocked");
 

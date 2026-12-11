@@ -84,9 +84,24 @@ public class RenewableMineralsFabricGameTests {
         GeocyclerTests.hopperSidesWest(helper);
     }
 
-    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.FUEL_TEST_TICKS)
-    public void lavaBucketFuelAndLitState(GameTestHelper helper) {
-        GeocyclerTests.lavaBucketFuelAndLitState(helper);
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.HOPPER_TEST_TICKS)
+    public void runsWithoutFuelAndLitState(GameTestHelper helper) {
+        GeocyclerTests.runsWithoutFuelAndLitState(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void waterBottleChargeLasts32Operations(GameTestHelper helper) {
+        GeocyclerTests.waterBottleChargeLasts32Operations(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.HOPPER_TEST_TICKS)
+    public void backFaceFeedsAdditiveSlot(GameTestHelper helper) {
+        GeocyclerTests.backFaceFeedsAdditiveSlot(helper);
+    }
+
+    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
+    public void legacySaveIsMigrated(GameTestHelper helper) {
+        GeocyclerTests.legacySaveIsMigrated(helper);
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
@@ -125,11 +140,6 @@ public class RenewableMineralsFabricGameTests {
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
-    public void lavaTankFuelsBeforeSlot(GameTestHelper helper) {
-        GeocyclerFluidTests.lavaTankFuelsBeforeSlot(helper);
-    }
-
-    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
     public void waterTankCharge64Operations(GameTestHelper helper) {
         GeocyclerFluidTests.waterTankCharge64Operations(helper);
     }
@@ -152,11 +162,6 @@ public class RenewableMineralsFabricGameTests {
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
     public void chargeWaitsAndRecipeSwitchKeepsTank(GameTestHelper helper) {
         GeocyclerFluidTests.chargeWaitsAndRecipeSwitchKeepsTank(helper);
-    }
-
-    @GameTest(structure = GeocyclerTests.ARENA, maxTicks = GeocyclerTests.SHORT_TEST_TICKS)
-    public void fuelSourceSwitchMidBurn(GameTestHelper helper) {
-        GeocyclerFluidTests.fuelSourceSwitchMidBurn(helper);
     }
 
     @GameTest(structure = GeocyclerTests.ARENA, maxTicks = PipsterIntegrationTests.PIPE_TEST_TICKS)

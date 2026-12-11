@@ -51,7 +51,7 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
             if (visible.size() != 5) {
                 throw new AssertionError("expected 5 cobblestone recipes on the client, got " + visible);
             }
-            // (a) idle: cobblestone in the input, nothing burning, no charge (gauge frame only)
+            // (a) idle: cobblestone in the input, no charge (gauge frame only)
             parkCursor(context);
             context.takeScreenshot("geocycler_a_idle");
 
@@ -69,19 +69,12 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
                 throw new AssertionError("clicking the first recipe button should select " + visible.getFirst() + ", server has " + selected);
             }
 
-            // (b) mid-operation: short-burning fuel so both the flame and the arrow are part-way
-            singleplayer.getServer().runOnServer(server -> {
-                GeocyclerBlockEntity be = (GeocyclerBlockEntity) server.overworld().getBlockEntity(pos);
-                be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.STICK, 4));
-            });
+            // (b) mid-operation: no fuel needed, the arrow is part-way
             context.waitTicks(70);
             parkCursor(context);
-            float[] running = context.computeOnClient(client -> {
-                GeocyclerScreen screen = (GeocyclerScreen) client.gui.screen();
-                return new float[] {screen.getMenu().getProgress(), screen.getMenu().isLit() ? 1 : 0};
-            });
-            if (running[0] <= 0.0F || running[0] >= 1.0F || running[1] == 0) {
-                throw new AssertionError("expected a lit machine part-way through an operation, progress=" + running[0]);
+            float running = context.computeOnClient(client -> ((GeocyclerScreen) client.gui.screen()).getMenu().getProgress());
+            if (running <= 0.0F || running >= 1.0F) {
+                throw new AssertionError("expected a machine part-way through an operation, progress=" + running);
             }
             context.takeScreenshot("geocycler_b_running");
 
@@ -91,7 +84,6 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
                 be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
                 be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.CALCITE, 8));
                 be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
-                be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 4));
             });
             singleplayer.getServer().waitFor(server ->
                     ((GeocyclerBlockEntity) server.overworld().getBlockEntity(pos)).getChargeMax() == 64);
@@ -117,28 +109,22 @@ public class GeocyclerScreenClientTest implements FabricClientGameTest {
             context.waitTicks(2);
             context.takeScreenshot("geocycler_c_charge_tooltip");
 
-            // (d) piped fluids: 400 mB of lava in the fuel tank, 250 mB of water in the additive tank
+            // (d) piped fluids: 250 mB of water in the additive tank
             singleplayer.getServer().runOnServer(server -> {
                 GeocyclerBlockEntity be = (GeocyclerBlockEntity) server.overworld().getBlockEntity(pos);
-                be.getFuelTank().fill(Fluids.LAVA, 400 * GeocyclerFluidTank.DROPLETS_PER_MB);
-                be.getFuelTank().markChanged();
                 be.getAdditiveTank().fill(Fluids.WATER, 250 * GeocyclerFluidTank.DROPLETS_PER_MB);
                 be.getAdditiveTank().markChanged();
             });
             context.waitTicks(5);
             String tanks = context.computeOnClient(client -> {
                 GeocyclerScreen screen = (GeocyclerScreen) client.gui.screen();
-                return screen.fuelTankTooltip().getString() + " | " + screen.additiveTankTooltip().getString();
+                return screen.additiveTankTooltip().getString();
             });
-            if (!tanks.equals("Fuel tank: Lava 400 / 1000 mB | Tank: Water 250 / 1000 mB")) {
+            if (!tanks.equals("Tank: Water 250 / 1000 mB")) {
                 throw new AssertionError("tank contents not synced to the client as expected: " + tanks);
             }
             parkCursor(context);
             context.takeScreenshot("geocycler_d_tanks");
-            double[] fuelGauge = guiToWindow(context, GeocyclerScreen.FUEL_GAUGE_X + 3, GeocyclerScreen.FUEL_GAUGE_Y + 9);
-            context.getInput().setCursorPos(fuelGauge[0], fuelGauge[1]);
-            context.waitTicks(2);
-            context.takeScreenshot("geocycler_d_fuel_tank_tooltip");
             context.getInput().setCursorPos(gauge[0], gauge[1]);
             context.waitTicks(2);
             context.takeScreenshot("geocycler_d_additive_tank_tooltip");

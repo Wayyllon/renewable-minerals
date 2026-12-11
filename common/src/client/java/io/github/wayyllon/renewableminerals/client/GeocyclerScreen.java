@@ -16,8 +16,6 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
@@ -25,20 +23,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.Fluids;
-import net.minecraft.world.level.material.MapColor;
 
 /**
  * Geocycler GUI.
  *
  * <p>Layout: {@code [input] + [additive] |gauge|} on the top row, a progress arrow running down from the input to the
- * output, the fuel slot (flame above it) under the additive beside the output, and the recipe grid filling the right
- * side with its scrollbar at the window's right edge.
+ * output, and the recipe grid filling the right side with its scrollbar at the window's right edge. The machine needs
+ * no fuel.
  *
  * <p>The panel, slots, plus sign, arrow and charge gauge are drawn with plain fills (original pixel art, no texture
- * files). The flame is vanilla's: the unlit outline is blitted from the vanilla furnace GUI texture and the lit
- * {@code container/furnace/lit_progress} sprite is drawn over it, clipped to the remaining burn time. Those assets are
- * opaque (panel grey baked in), so they are never tinted. The stonecutter recipe-button and scroller sprites are also
- * referenced from vanilla.
+ * files). The stonecutter recipe-button and scroller sprites are referenced from vanilla.
  */
 public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final Identifier SCROLLER_SPRITE = Identifier.withDefaultNamespace("container/stonecutter/scroller");
@@ -61,10 +55,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     public static final int GAUGE_W = 6;
     public static final int GAUGE_H = 18;
     private static final int GAUGE_INNER_H = GAUGE_H - 2;
-
-    // Fuel-tank gauge: same size, right of the fuel slot (directly below the charge gauge)
-    public static final int FUEL_GAUGE_X = GeocyclerMenu.FUEL_X + 19;
-    public static final int FUEL_GAUGE_Y = GeocyclerMenu.FUEL_Y - 1;
 
     // Recipe grid, right of the left-hand machine area
     public static final int RECIPES_X = 67;
@@ -91,14 +81,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final int ARROW_X = GeocyclerMenu.INPUT_X;
     private static final int ARROW_Y = GeocyclerMenu.INPUT_Y + 19;
 
-    // Flame above the fuel slot
-    private static final int FLAME_X = GeocyclerMenu.FUEL_X;
-    private static final int FLAME_Y = GeocyclerMenu.FUEL_Y - 17;
-    private static final int FLAME_SIZE = 14;
-    /** Vanilla furnace GUI texture; its (56,36) 14x14 region holds the unlit flame outline. */
-    private static final Identifier FURNACE_TEXTURE = Identifier.withDefaultNamespace("textures/gui/container/furnace.png");
-    private static final Identifier LIT_PROGRESS_SPRITE = Identifier.withDefaultNamespace("container/furnace/lit_progress");
-
     private static final int STATUS_Y = GeocyclerMenu.OUTPUT_Y + 20;
 
     private static final int COLOR_PANEL = 0xFFC6C6C6;
@@ -113,11 +95,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
     private static final int COLOR_CHARGE = 0xFF3F76E4;
     private static final int COLOR_CHARGE_HI = 0xFF6F9BF0;
     private static final int COLOR_STALL = 0xFFAA2222;
-    // Tank gauge fill: lava orange and vanilla's default water tint (the same blue as the charge gauge)
-    private static final int COLOR_LAVA = 0xFFE8670F;
-    private static final int COLOR_LAVA_HI = 0xFFFFA43A;
-    private static final int COLOR_WATER = COLOR_CHARGE;
-    private static final int COLOR_WATER_HI = COLOR_CHARGE_HI;
 
     private float scrollOffs;
     private boolean scrolling;
@@ -161,8 +138,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         graphics.fill(px, py + half - 1, px + PLUS_SIZE, py + half + 1, COLOR_PLUS);
 
         this.drawChargeGauge(graphics, x + GAUGE_X, y + GAUGE_Y);
-        drawTankGauge(graphics, x + FUEL_GAUGE_X, y + FUEL_GAUGE_Y, this.menu.getFuelTankFluid(), this.menu.getFuelTankAmount());
-        this.drawFlame(graphics, x + FLAME_X, y + FLAME_Y);
         this.drawArrow(graphics, x + ARROW_X, y + ARROW_Y);
 
         // Recipe list frame and scroll track
@@ -185,53 +160,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
             int bottom = gy + 1 + GAUGE_INNER_H;
             g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, COLOR_CHARGE);
             g.fill(gx + 1, bottom - h, gx + 2, bottom, COLOR_CHARGE_HI);
-        }
-    }
-
-    /**
-     * Framed vertical bar filled from the bottom with the tank's fill level, lava orange or water blue (other fluids: the
-     * map colour of their block) with a lighter left edge; frame only when empty. Real fluid render colours are
-     * loader-specific client APIs, so fixed colours keep this loader-neutral.
-     */
-    private static void drawTankGauge(GuiGraphicsExtractor g, int gx, int gy, Fluid fluid, int amountMb) {
-        drawInset(g, gx, gy, GAUGE_W, GAUGE_H);
-        if (fluid == Fluids.EMPTY || amountMb <= 0) {
-            return;
-        }
-        int h = Math.max(1, Math.round(GAUGE_INNER_H * Math.min(1.0F, (float) amountMb / GeocyclerFluidTank.CAPACITY_MB)));
-        int bottom = gy + 1 + GAUGE_INNER_H;
-        int[] colors = gaugeColors(fluid);
-        g.fill(gx + 1, bottom - h, gx + GAUGE_W - 1, bottom, colors[0]);
-        g.fill(gx + 1, bottom - h, gx + 2, bottom, colors[1]);
-    }
-
-    /** Fill and highlight colour of a tank gauge for this fluid. */
-    public static int[] gaugeColors(Fluid fluid) {
-        if (fluid.defaultFluidState().is(FluidTags.LAVA)) {
-            return new int[]{COLOR_LAVA, COLOR_LAVA_HI};
-        }
-        if (fluid.defaultFluidState().is(FluidTags.WATER)) {
-            return new int[]{COLOR_WATER, COLOR_WATER_HI};
-        }
-        MapColor map = fluid.defaultFluidState().createLegacyBlock().getBlock().defaultMapColor();
-        if (map == MapColor.NONE) {
-            return new int[]{COLOR_WATER, COLOR_WATER_HI};
-        }
-        int color = map.calculateARGBColor(MapColor.Brightness.HIGH);
-        return new int[]{color, ARGB.srgbLerp(0.35F, color, 0xFFFFFFFF)};
-    }
-
-    /**
-     * Draws vanilla's furnace flame the way AbstractFurnaceScreen does: the unlit outline (a region of the vanilla
-     * furnace GUI texture) first, then the lit sprite clipped to the remaining burn height on top. No tinting.
-     */
-    private void drawFlame(GuiGraphicsExtractor g, int fx, int fy) {
-        g.fill(fx, fy, fx + FLAME_SIZE, fy + FLAME_SIZE, COLOR_PANEL);
-        g.blit(RenderPipelines.GUI_TEXTURED, FURNACE_TEXTURE, fx, fy, 56.0F, 36.0F, FLAME_SIZE, FLAME_SIZE, 256, 256);
-        if (this.menu.isLit()) {
-            int lit = Mth.ceil(this.menu.getLitProgress() * 13.0F) + 1;
-            g.blitSprite(RenderPipelines.GUI_TEXTURED, LIT_PROGRESS_SPRITE, FLAME_SIZE, FLAME_SIZE, 0, FLAME_SIZE - lit,
-                    fx, fy + FLAME_SIZE - lit, FLAME_SIZE, lit);
         }
     }
 
@@ -296,7 +224,7 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
             graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, bx, by, RECIPE_W, RECIPE_H);
             graphics.item(holder.value().resultStack(), bx, by + 1);
             graphics.itemDecorations(this.font, holder.value().resultStack(), bx, by + 1);
-            if (holder.value().additive().isPresent()) {
+            if (holder.value().needsAdditive()) {
                 // small marker in the corner: this recipe needs an additive
                 graphics.fill(bx + 12, by + 2, bx + 15, by + 5, COLOR_CHARGE);
             }
@@ -309,16 +237,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
 
     private int buttonY(int index) {
         return this.topPos + RECIPES_Y + (index - this.startIndex) / RECIPES_COLUMNS * RECIPE_H;
-    }
-
-    /** Fuel gauge tooltip, e.g. "Fuel tank: Lava 400 / 1000 mB" or "Fuel tank: Empty". */
-    public Component fuelTankTooltip() {
-        Fluid fluid = this.menu.getFuelTankFluid();
-        int amount = this.menu.getFuelTankAmount();
-        if (fluid == Fluids.EMPTY || amount <= 0) {
-            return Component.translatable("container.renewable_minerals.geocycler.fuel_tank_empty");
-        }
-        return Component.translatable("container.renewable_minerals.geocycler.fuel_tank", fluidName(fluid), amount, GeocyclerFluidTank.CAPACITY_MB);
     }
 
     /** Additive tank line under the charge, e.g. "Tank: Water 250 / 1000 mB" or "Tank: Empty". */
@@ -384,11 +302,6 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
 
         if (this.isHovering(GAUGE_X, GAUGE_Y, GAUGE_W, GAUGE_H, mouseX, mouseY)) {
             graphics.setComponentTooltipForNextFrame(this.font, this.chargeGaugeTooltip(), mouseX, mouseY);
-            return;
-        }
-
-        if (this.isHovering(FUEL_GAUGE_X, FUEL_GAUGE_Y, GAUGE_W, GAUGE_H, mouseX, mouseY)) {
-            graphics.setTooltipForNextFrame(this.font, this.fuelTankTooltip(), mouseX, mouseY);
         }
     }
 
@@ -398,12 +311,14 @@ public class GeocyclerScreen extends AbstractContainerScreen<GeocyclerMenu> {
         lines.add(result.getCount() > 1
                 ? Component.empty().append(result.getHoverName()).append(" x" + result.getCount())
                 : result.getHoverName());
-        if (recipe.additive().isPresent()) {
-            GeocyclingAdditive additive = recipe.additive().get();
-            lines.add(Component.translatable("container.renewable_minerals.geocycler.additive",
-                    additive.count(), additive.displayStack().getHoverName()).withStyle(ChatFormatting.BLUE));
-            lines.add(Component.translatable("container.renewable_minerals.geocycler.additive_uses", additive.uses())
-                    .withStyle(ChatFormatting.GRAY));
+        if (recipe.needsAdditive()) {
+            // One line per accepted additive, e.g. "Additive: 1x Water Bucket (64 operations)", "or 1x Water Bottle (32 operations)"
+            boolean first = true;
+            for (GeocyclingAdditive additive : recipe.additives()) {
+                lines.add(Component.translatable(first ? "container.renewable_minerals.geocycler.additive" : "container.renewable_minerals.geocycler.additive_or",
+                        additive.count(), additive.displayStack().getHoverName(), additive.uses()).withStyle(first ? ChatFormatting.BLUE : ChatFormatting.GRAY));
+                first = false;
+            }
         } else {
             lines.add(Component.translatable("container.renewable_minerals.geocycler.no_additive").withStyle(ChatFormatting.GRAY));
         }

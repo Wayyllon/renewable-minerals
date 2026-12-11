@@ -29,7 +29,7 @@ import net.minecraft.world.level.material.Fluids;
 
 /**
  * Real pipe-mod integration: Pipster's fluid and item pipes (a test-only runtime dependency of the game-test source
- * sets, never shipped) move lava into the back, water into a side, gravel into the top and the product out of the
+ * sets, never shipped) move water into the back, gravel into the top and the product out of the
  * bottom of a working Geocycler. Pipster talks to the machine only through the loader's standard transfer APIs.
  */
 public final class PipsterIntegrationTests {
@@ -46,13 +46,12 @@ public final class PipsterIntegrationTests {
     /**
      * Machine facing north at M. Lines of two pipes each, the far pipe's port extracting from its source:
      * <ul>
-     *   <li>back (south): lava cauldron → fuel tank;</li>
-     *   <li>left (east): water cauldron → additive tank;</li>
-     *   <li>right (west): lava cauldron → must be refused by the additive tank;</li>
+     *   <li>back (south): water cauldron → additive tank;</li>
+     *   <li>left (east) and right (west): lava cauldrons → must be refused by the additive tank;</li>
      *   <li>front (north): water cauldron → the front exposes no fluid storage;</li>
      *   <li>top: chest with 3 more gravel → input; bottom: item pipe extracting the output into a chest.</li>
      * </ul>
-     * Four gravel → dirt operations (800 ticks) burn one tenth of a bucket of lava and use 4 of the 64 charge
+     * Four gravel → dirt operations (800 ticks) use 4 of the 64 charge
      * operations made from the piped bucket of water; no empty bucket appears anywhere.
      */
     public static void pipsterPipesFeedAWorkingMachine(GameTestHelper helper) {
@@ -62,17 +61,17 @@ public final class PipsterIntegrationTests {
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 1));
         select(helper, be, "gravel_to_dirt");
 
-        BlockPos lavaBack = m.south(3);
-        helper.setBlock(lavaBack, Blocks.LAVA_CAULDRON);
+        BlockPos waterBack = m.south(3);
+        helper.setBlock(waterBack, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
         List<ConduitBlockEntity> backLine = line(helper, m, Direction.SOUTH, ResourceKind.FLUID, Tier.T3);
 
-        BlockPos waterSide = m.east(3);
-        helper.setBlock(waterSide, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
-        List<ConduitBlockEntity> sideLine = line(helper, m, Direction.EAST, ResourceKind.FLUID, Tier.T3);
+        BlockPos lavaLeft = m.east(3);
+        helper.setBlock(lavaLeft, Blocks.LAVA_CAULDRON);
+        List<ConduitBlockEntity> leftLine = line(helper, m, Direction.EAST, ResourceKind.FLUID, Tier.T3);
 
-        BlockPos lavaWrongSide = m.west(3);
-        helper.setBlock(lavaWrongSide, Blocks.LAVA_CAULDRON);
-        List<ConduitBlockEntity> wrongSideLine = line(helper, m, Direction.WEST, ResourceKind.FLUID, Tier.T3);
+        BlockPos lavaRight = m.west(3);
+        helper.setBlock(lavaRight, Blocks.LAVA_CAULDRON);
+        List<ConduitBlockEntity> rightLine = line(helper, m, Direction.WEST, ResourceKind.FLUID, Tier.T3);
 
         BlockPos waterFront = m.north(3);
         helper.setBlock(waterFront, Blocks.WATER_CAULDRON.defaultBlockState().setValue(LayeredCauldronBlock.LEVEL, 3));
@@ -90,19 +89,15 @@ public final class PipsterIntegrationTests {
 
         helper.onEachTick(() -> {
             GeocyclerFluidTank additive = be.getAdditiveTank();
-            GeocyclerFluidTank fuel = be.getFuelTank();
             check(helper, additive.isEmpty() || additive.getFluid() == Fluids.WATER, "only water may enter the additive tank: " + additive.getFluid());
-            check(helper, fuel.isEmpty() || fuel.getFluid() == Fluids.LAVA, "only lava may enter the fuel tank: " + fuel.getFluid());
             check(helper, count(helper, outputChest, Items.BUCKET) == 0 && !hasBucket(be), "no empty bucket may appear");
         });
 
         helper.succeedWhen(() -> {
             check(helper, count(helper, outputChest, Items.DIRT) == 4, "output chest should get 4 dirt, has " + count(helper, outputChest, Items.DIRT));
             check(helper, count(helper, inputChest, Items.GRAVEL) == 0, "all gravel piped in");
-            check(helper, helper.getBlockState(lavaBack).is(Blocks.CAULDRON), "back lava cauldron emptied: " + helper.getBlockState(lavaBack));
-            check(helper, helper.getBlockState(waterSide).is(Blocks.CAULDRON), "side water cauldron emptied: " + helper.getBlockState(waterSide));
-            check(helper, buffered(backLine) == 0 && buffered(sideLine) == 0, "pipes still carry fluid");
-            GeocyclerFluidTests.checkTank(helper, be.getFuelTank(), Fluids.LAVA, GeocyclerFluidTank.BUCKET * 9 / 10, "one step of lava burnt");
+            check(helper, helper.getBlockState(waterBack).is(Blocks.CAULDRON), "back water cauldron emptied: " + helper.getBlockState(waterBack));
+            check(helper, buffered(backLine) == 0, "back pipes still carry fluid");
             check(helper, be.getAdditiveTank().isEmpty(), "the piped water bucket became the charge");
             check(helper, be.getChargeUses() == 60 && be.getChargeMax() == 64 && be.getChargeItem().is(Items.WATER_BUCKET),
                     "charge 60/64 from water, was " + be.getChargeUses() + "/" + be.getChargeMax() + " " + be.getChargeItem());
@@ -111,10 +106,13 @@ public final class PipsterIntegrationTests {
                     "front pipe must not connect to the machine");
             // Refused fluids are conserved: still in their cauldron or in the pipe buffers
             check(helper, helper.getBlockState(waterFront).is(Blocks.WATER_CAULDRON) || buffered(frontLine) > 0, "front water vanished");
-            check(helper, helper.getBlockState(lavaWrongSide).is(Blocks.LAVA_CAULDRON) || buffered(wrongSideLine) > 0, "side lava vanished");
-            // ... and the side pipe did form a port (the face is a fluid input, it just refuses lava)
+            check(helper, helper.getBlockState(lavaRight).is(Blocks.LAVA_CAULDRON) || buffered(rightLine) > 0, "right lava vanished");
+            check(helper, helper.getBlockState(lavaLeft).is(Blocks.LAVA_CAULDRON) || buffered(leftLine) > 0, "left lava vanished");
+            // ... and the side pipes did form a port (the faces are fluid inputs, they just refuse lava)
             check(helper, helper.getBlockState(m.west()).getValue(ConduitBlock.ARMS.get(Direction.EAST)) == Joint.PORT,
                     "right-side pipe should connect to the additive tank");
+            check(helper, helper.getBlockState(m.east()).getValue(ConduitBlock.ARMS.get(Direction.WEST)) == Joint.PORT,
+                    "left-side pipe should connect to the additive tank");
         });
     }
 

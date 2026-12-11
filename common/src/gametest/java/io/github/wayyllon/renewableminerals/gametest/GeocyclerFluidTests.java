@@ -45,21 +45,19 @@ public final class GeocyclerFluidTests {
     static {
         TESTS.put("fluid_faces_all_facings", new GeocyclerTests.Spec(GeocyclerFluidTests::fluidFacesAllFacings, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("fluid_capacity_and_simulation", new GeocyclerTests.Spec(GeocyclerFluidTests::fluidCapacityAndSimulation, GeocyclerTests.SHORT_TEST_TICKS));
-        TESTS.put("lava_tank_fuels_before_slot", new GeocyclerTests.Spec(GeocyclerFluidTests::lavaTankFuelsBeforeSlot, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("water_tank_charge_64_operations", new GeocyclerTests.Spec(GeocyclerFluidTests::waterTankCharge64Operations, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("partial_water_makes_no_charge", new GeocyclerTests.Spec(GeocyclerFluidTests::partialWaterMakesNoCharge, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("tanks_persist_but_not_into_items", new GeocyclerTests.Spec(GeocyclerFluidTests::tanksPersistButNotIntoItems, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("nested_transactions_roll_back", new GeocyclerTests.Spec(GeocyclerFluidTests::nestedTransactionsRollBack, GeocyclerTests.SHORT_TEST_TICKS));
         TESTS.put("charge_waits_and_recipe_switch_keeps_tank", new GeocyclerTests.Spec(GeocyclerFluidTests::chargeWaitsAndRecipeSwitchKeepsTank, GeocyclerTests.SHORT_TEST_TICKS));
-        TESTS.put("fuel_source_switch_mid_burn", new GeocyclerTests.Spec(GeocyclerFluidTests::fuelSourceSwitchMidBurn, GeocyclerTests.SHORT_TEST_TICKS));
     }
 
     private GeocyclerFluidTests() {
     }
 
     /**
-     * For every facing and every face: only BACK takes lava, only LEFT/RIGHT take water, TOP/BOTTOM/FRONT expose no
-     * storage, wrong and flowing fluids are refused, and nothing can be extracted anywhere.
+     * For every facing and every face: BACK, LEFT and RIGHT take water, TOP/BOTTOM/FRONT expose no
+     * storage, lava (no fuel tank any more) and flowing fluids are refused, and nothing can be extracted anywhere.
      */
     public static void fluidFacesAllFacings(GameTestHelper helper) {
         check(helper, ACCESS != null, "loader test glue did not install SidedFluidAccess");
@@ -72,34 +70,31 @@ public final class GeocyclerFluidTests {
             Direction right = facing.getCounterClockWise();
             String f = "[facing " + facing + "] ";
             for (Direction side : Direction.values()) {
-                boolean isBack = side == back;
-                boolean isSide = side == left || side == right;
-                check(helper, ACCESS.exposes(level, pos, side) == (isBack || isSide), f + "fluid storage exposed via " + side);
+                boolean isSide = side == back || side == left || side == right;
+                check(helper, ACCESS.exposes(level, pos, side) == isSide, f + "fluid storage exposed via " + side);
                 // simulated, so every face starts from empty tanks
                 long lava = ACCESS.insert(level, pos, side, Fluids.LAVA, 100 * MB, false);
                 long water = ACCESS.insert(level, pos, side, Fluids.WATER, 100 * MB, false);
-                check(helper, lava == (isBack ? 100 * MB : 0), f + "lava via " + side + " = " + lava);
+                check(helper, lava == 0, f + "lava (no fuel tank) via " + side + " = " + lava);
                 check(helper, water == (isSide ? 100 * MB : 0), f + "water via " + side + " = " + water);
             }
-            check(helper, be.getFuelTank().isEmpty() && be.getAdditiveTank().isEmpty(), f + "simulated inserts must not change the tanks");
+            check(helper, be.getAdditiveTank().isEmpty(), f + "simulated inserts must not change the tanks");
             // Flowing variants never enter a tank (Fabric's FluidVariant.of already maps them to the source fluid)
-            check(helper, !be.getFuelTank().accepts(Fluids.FLOWING_LAVA) && !be.getAdditiveTank().accepts(Fluids.FLOWING_WATER)
-                    && !be.getFuelTank().accepts(Fluids.EMPTY), f + "flowing/empty fluids must be refused");
+            check(helper, !be.getAdditiveTank().accepts(Fluids.LAVA) && !be.getAdditiveTank().accepts(Fluids.FLOWING_WATER)
+                    && !be.getAdditiveTank().accepts(Fluids.EMPTY), f + "flowing/empty fluids must be refused");
 
-            // Real inserts: half a bucket each, through the back and both sides
-            check(helper, ACCESS.insert(level, pos, back, Fluids.LAVA, 500 * MB, true) == 500 * MB, f + "lava into the back");
+            // Real inserts: a quarter bucket each, through the back and both sides, all into the one additive tank
+            check(helper, ACCESS.insert(level, pos, back, Fluids.WATER, 250 * MB, true) == 250 * MB, f + "water into the back");
             check(helper, ACCESS.insert(level, pos, left, Fluids.WATER, 250 * MB, true) == 250 * MB, f + "water into the left");
             check(helper, ACCESS.insert(level, pos, right, Fluids.WATER, 250 * MB, true) == 250 * MB, f + "water into the right");
-            checkTank(helper, be.getFuelTank(), Fluids.LAVA, 500 * MB, f + "fuel tank");
-            checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 500 * MB, f + "additive tank");
+            checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 750 * MB, f + "additive tank");
 
             // No extraction from any face, of either fluid
             for (Direction side : Direction.values()) {
-                long out = ACCESS.extract(level, pos, side, Fluids.LAVA, BUCKET) + ACCESS.extract(level, pos, side, Fluids.WATER, BUCKET);
+                long out = ACCESS.extract(level, pos, side, Fluids.WATER, BUCKET);
                 check(helper, out == 0, f + "extracted " + out + " via " + side);
             }
-            checkTank(helper, be.getFuelTank(), Fluids.LAVA, 500 * MB, f + "fuel tank after extract attempts");
-            checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 500 * MB, f + "additive tank after extract attempts");
+            checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 750 * MB, f + "additive tank after extract attempts");
         }
         helper.succeed();
     }
@@ -109,60 +104,15 @@ public final class GeocyclerFluidTests {
         ServerLevel level = helper.getLevel();
         GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
         BlockPos pos = helper.absolutePos(MACHINE);
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 2 * BUCKET, false) == BUCKET, "simulated overfill must report one bucket");
-        check(helper, be.getFuelTank().isEmpty(), "simulation must not fill");
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 600 * MB, true) == 600 * MB, "first 600 mB");
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 600 * MB, true) == 400 * MB, "only 400 mB more fit");
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, MB, true) == 0, "a full tank takes nothing");
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, BUCKET, "full fuel tank");
-
-        check(helper, ACCESS.insert(level, pos, Direction.EAST, Fluids.WATER, 2 * BUCKET, true) == BUCKET, "additive tank holds one bucket");
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.WATER, 2 * BUCKET, false) == BUCKET, "simulated overfill must report one bucket");
+        check(helper, be.getAdditiveTank().isEmpty(), "simulation must not fill");
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.WATER, 600 * MB, true) == 600 * MB, "first 600 mB (back)");
+        check(helper, ACCESS.insert(level, pos, Direction.EAST, Fluids.WATER, 600 * MB, true) == 400 * MB, "only 400 mB more fit (side)");
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.WATER, MB, true) == 0, "a full tank takes nothing");
         checkTank(helper, be.getAdditiveTank(), Fluids.WATER, BUCKET, "full additive tank");
         check(helper, ACCESS.insert(level, pos, Direction.WEST, Fluids.WATER, BUCKET, true) == 0, "full from the other side too");
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, BUCKET, "water must never reach the fuel tank");
-        helper.succeed();
-    }
-
-    /**
-     * Lava in the tank is burnt a tenth of a bucket at a time, each giving a tenth of a lava bucket's burn time (2000
-     * ticks), before any fuel item is touched; 1 bucket = 10 steps = 20000 ticks, then the slot takes over. Less than a
-     * step in the tank falls back to the slot and stays in the tank.
-     */
-    public static void lavaTankFuelsBeforeSlot(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
-        BlockPos pos = helper.absolutePos(MACHINE);
-        int perStep = 20000 / GeocyclerBlockEntity.FUEL_STEPS_PER_BUCKET;
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, BUCKET, true) == BUCKET, "fill one bucket of lava");
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL));
-
-        // Nothing burns without work
-        tick(helper, be, 40);
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, BUCKET, "no burning without work");
-
-        int ticks = 0;
-        for (int step = 1; step <= GeocyclerBlockEntity.FUEL_STEPS_PER_BUCKET; step++) {
-            ticks += runWorking(helper, be, step == 1 ? 1 : perStep);
-            check(helper, be.getLitTime() == perStep, "step " + step + ": burn time " + be.getLitTime() + " != " + perStep);
-            checkTank(helper, be.getFuelTank(), Fluids.LAVA, BUCKET - step * BUCKET / 10, "step " + step);
-            checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "step " + step + ": coal untouched");
-        }
-        check(helper, be.getFuelTank().isEmpty(), "ten steps empty the tank");
-        // The tenth step burns out after another 2000 ticks; only then is the coal used
-        ticks += runWorking(helper, be, perStep - 1);
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "coal untouched until the lava is spent");
-        ticks += runWorking(helper, be, 1);
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty(), "coal used after 20000 ticks of lava");
-        check(helper, be.getLitTime() == 1600, "coal burn time, was " + be.getLitTime());
-        check(helper, ticks == 1 + 10 * perStep, "bookkeeping: " + ticks);
-
-        // Less than a step: the slot is used, the remainder waits in the tank
-        GeocyclerBlockEntity fresh = placeFacing(helper, MACHINE, Direction.NORTH);
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 99 * MB, true) == 99 * MB, "fill 99 mB");
-        fresh.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL));
-        runWorking(helper, fresh, 1);
-        check(helper, fresh.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty() && fresh.getLitTime() == 1600, "partial lava must fall back to the coal");
-        checkTank(helper, fresh.getFuelTank(), Fluids.LAVA, 99 * MB, "partial lava stays in the tank");
+        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, BUCKET, true) == 0, "lava is refused");
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, BUCKET, "lava must never reach the tank");
         helper.succeed();
     }
 
@@ -173,7 +123,6 @@ public final class GeocyclerFluidTests {
         BlockPos pos = helper.absolutePos(MACHINE);
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.GRAVEL, 64));
         be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 2));
         select(helper, be, "gravel_to_dirt");
         check(helper, ACCESS.insert(level, pos, Direction.WEST, Fluids.WATER, BUCKET, true) == BUCKET, "fill one bucket of water");
 
@@ -204,14 +153,12 @@ public final class GeocyclerFluidTests {
         GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.EAST);
         BlockPos pos = helper.absolutePos(MACHINE);
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.NETHERRACK, 4));
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
         // facing east: north and south are the sides
         check(helper, ACCESS.insert(level, pos, Direction.NORTH, Fluids.WATER, 999 * MB, true) == 999 * MB, "fill 999 mB");
         tick(helper, be, 300);
         check(helper, be.getStatus() == GeocyclerStatus.NO_ADDITIVE, "expected NO_ADDITIVE, was " + be.getStatus());
         check(helper, be.getChargeUses() == 0 && be.getChargeItem().isEmpty(), "no charge from a partial bucket");
         checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 999 * MB, "partial water stays");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 2, "no fuel burnt while stalled");
 
         // The last millibucket completes the bucket
         check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.WATER, 5 * MB, true) == MB, "only 1 mB more fits");
@@ -225,15 +172,14 @@ public final class GeocyclerFluidTests {
         ServerLevel level = helper.getLevel();
         GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.SOUTH);
         BlockPos pos = helper.absolutePos(MACHINE);
-        check(helper, ACCESS.insert(level, pos, Direction.NORTH, Fluids.LAVA, 400 * MB, true) == 400 * MB, "lava via the back (facing south)");
+        check(helper, ACCESS.insert(level, pos, Direction.NORTH, Fluids.WATER, 400 * MB, true) == 400 * MB, "water via the back (facing south)");
         check(helper, ACCESS.insert(level, pos, Direction.EAST, Fluids.WATER, 250 * MB, true) == 250 * MB, "water via a side");
 
         CompoundTag saved = be.saveWithFullMetadata(level.registryAccess());
         BlockEntity loaded = BlockEntity.loadStatic(pos, level.getBlockState(pos), saved, level.registryAccess());
         check(helper, loaded instanceof GeocyclerBlockEntity, "reloaded block entity has the wrong type");
         GeocyclerBlockEntity g = (GeocyclerBlockEntity) loaded;
-        checkTank(helper, g.getFuelTank(), Fluids.LAVA, 400 * MB, "fuel tank after reload");
-        checkTank(helper, g.getAdditiveTank(), Fluids.WATER, 250 * MB, "additive tank after reload");
+        checkTank(helper, g.getAdditiveTank(), Fluids.WATER, 650 * MB, "additive tank after reload");
 
         TagValueOutput output = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, level.registryAccess());
         be.saveCustomOnly(output);
@@ -248,7 +194,7 @@ public final class GeocyclerFluidTests {
         helper.destroyBlock(MACHINE);
         check(helper, !ACCESS.exposes(level, pos, Direction.NORTH), "no fluid storage once broken");
         GeocyclerBlockEntity replaced = placeFacing(helper, MACHINE, Direction.SOUTH);
-        check(helper, replaced != be && replaced.getFuelTank().isEmpty() && replaced.getAdditiveTank().isEmpty(), "re-placed machine has empty tanks");
+        check(helper, replaced != be && replaced.getAdditiveTank().isEmpty(), "re-placed machine has an empty tank");
         helper.succeed();
     }
 
@@ -262,21 +208,20 @@ public final class GeocyclerFluidTests {
         GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.WEST);
         BlockPos pos = helper.absolutePos(MACHINE);
         Direction back = Direction.EAST;
-        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, true, false) == 300 * MB, "inner insert reports 300 mB");
-        check(helper, be.getFuelTank().isEmpty(), "outer abort must undo the committed inner insert");
-        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, false, true) == 300 * MB, "inner insert reports 300 mB (2)");
-        check(helper, be.getFuelTank().isEmpty(), "inner abort must leave nothing even when the outer commits");
-        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 300 * MB, true, true) == 300 * MB, "inner insert reports 300 mB (3)");
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 300 * MB, "both commit");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.WATER, 300 * MB, true, false) == 300 * MB, "inner insert reports 300 mB");
+        check(helper, be.getAdditiveTank().isEmpty(), "outer abort must undo the committed inner insert");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.WATER, 300 * MB, false, true) == 300 * MB, "inner insert reports 300 mB (2)");
+        check(helper, be.getAdditiveTank().isEmpty(), "inner abort must leave nothing even when the outer commits");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.WATER, 300 * MB, true, true) == 300 * MB, "inner insert reports 300 mB (3)");
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 300 * MB, "both commit");
 
         // Abort on top of existing contents restores them exactly (not to empty)
-        check(helper, ACCESS.insertNested(level, pos, back, Fluids.LAVA, 900 * MB, true, false) == 700 * MB, "only 700 mB fit");
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 300 * MB, "abort restores the previous 300 mB");
+        check(helper, ACCESS.insertNested(level, pos, back, Fluids.WATER, 900 * MB, true, false) == 700 * MB, "only 700 mB fit");
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 300 * MB, "abort restores the previous 300 mB");
 
-        // Facing west: north and south are the sides; water only fills while the tank holds water
-        check(helper, ACCESS.insert(level, pos, Direction.NORTH, Fluids.WATER, 100 * MB, true) == 100 * MB, "water into a side");
-        check(helper, ACCESS.insertNested(level, pos, Direction.SOUTH, Fluids.WATER, BUCKET, true, false) == 900 * MB, "simulated top-up to one bucket");
-        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 100 * MB, "aborted top-up leaves 100 mB");
+        // Another fluid is refused while the tank is non-empty (and lava never fits)
+        check(helper, ACCESS.insertNested(level, pos, Direction.SOUTH, Fluids.LAVA, 100 * MB, true, true) == 0, "lava refused");
+        checkTank(helper, be.getAdditiveTank(), Fluids.WATER, 300 * MB, "tank unchanged");
         helper.succeed();
     }
 
@@ -290,7 +235,6 @@ public final class GeocyclerFluidTests {
         BlockPos pos = helper.absolutePos(MACHINE);
         be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.SAND, 64));
         be.setItem(GeocyclerBlockEntity.SLOT_ADDITIVE, new ItemStack(Items.WATER_BUCKET));
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL_BLOCK, 4));
         select(helper, be, "sand_to_clay");
         tick(helper, be, 1);
         check(helper, be.getChargeUses() == 64, "charge from the slot's bucket, was " + be.getChargeUses());
@@ -319,55 +263,7 @@ public final class GeocyclerFluidTests {
         helper.succeed();
     }
 
-    /**
-     * Lava piped in while an item fuel burns does not cut that burn short or refund it; the tank is used from the next
-     * refuel on, before the remaining slot fuel. A lava bucket in the slot is untouched while the tank has a step.
-     */
-    public static void fuelSourceSwitchMidBurn(GameTestHelper helper) {
-        ServerLevel level = helper.getLevel();
-        GeocyclerBlockEntity be = placeFacing(helper, MACHINE, Direction.NORTH);
-        BlockPos pos = helper.absolutePos(MACHINE);
-        int perStep = 20000 / GeocyclerBlockEntity.FUEL_STEPS_PER_BUCKET;
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.COAL, 2));
-        runWorking(helper, be, 1);
-        check(helper, be.getLitTime() == 1600, "coal burning, lit " + be.getLitTime());
-        runWorking(helper, be, 100);
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 150 * MB, true) == 150 * MB, "pipe in 150 mB mid-burn");
-        runWorking(helper, be, 1499);
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 150 * MB, "tank untouched while the coal burns");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "one coal left");
-        runWorking(helper, be, 1);
-        check(helper, be.getLitTime() == perStep, "refuel from the tank, lit " + be.getLitTime());
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 50 * MB, "one step drawn, 50 mB left");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.COAL, 1, "coal kept while the tank had a step");
-
-        // 50 mB is less than a step: the next refuel takes the coal and the lava waits
-        runWorking(helper, be, perStep);
-        check(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL).isEmpty() && be.getLitTime() == 1600, "coal after the step, lit " + be.getLitTime());
-        checkTank(helper, be.getFuelTank(), Fluids.LAVA, 50 * MB, "partial step stays");
-
-        // A lava bucket in the slot is not touched while the tank has a whole step
-        be.setItem(GeocyclerBlockEntity.SLOT_FUEL, new ItemStack(Items.LAVA_BUCKET));
-        check(helper, ACCESS.insert(level, pos, Direction.SOUTH, Fluids.LAVA, 50 * MB, true) == 50 * MB, "top up to 100 mB");
-        runWorking(helper, be, 1600);
-        check(helper, be.getLitTime() == perStep && be.getFuelTank().isEmpty(), "tank step before the slot's lava bucket");
-        checkStack(helper, be.getItem(GeocyclerBlockEntity.SLOT_FUEL), Items.LAVA_BUCKET, 1, "lava bucket untouched");
-        helper.succeed();
-    }
-
     // ---------------------------------------------------------------- helpers
-
-    /** Ticks a working machine (soul soil → soul sand), keeping input stocked and output clear. Returns {@code ticks}. */
-    private static int runWorking(GameTestHelper helper, GeocyclerBlockEntity be, int ticks) {
-        for (int i = 0; i < ticks; i++) {
-            if (be.getItem(GeocyclerBlockEntity.SLOT_INPUT).getCount() < 2) {
-                be.setItem(GeocyclerBlockEntity.SLOT_INPUT, new ItemStack(Items.SOUL_SOIL, 64));
-            }
-            be.setItem(GeocyclerBlockEntity.SLOT_OUTPUT, ItemStack.EMPTY);
-            tick(helper, be, 1);
-        }
-        return ticks;
-    }
 
     private static int countBuckets(GeocyclerBlockEntity be) {
         int n = 0;

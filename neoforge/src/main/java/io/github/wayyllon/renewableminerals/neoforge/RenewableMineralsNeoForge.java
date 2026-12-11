@@ -48,7 +48,7 @@ public class RenewableMineralsNeoForge {
     private static void onRegisterCapabilities(RegisterCapabilitiesEvent event) {
         // Expose the sided (WorldlyContainer) slots to hoppers/pipes, like vanilla furnaces.
         event.registerBlockEntity(Capabilities.Item.BLOCK, RMContent.GEOCYCLER_BLOCK_ENTITY, WorldlyContainerWrapper::new);
-        // Pipes can fill the fuel tank (back) and the additive tank (left/right); nothing can be extracted.
+        // Pipes can fill the additive tank (back/left/right); nothing can be extracted.
         event.registerBlockEntity(Capabilities.Fluid.BLOCK, RMContent.GEOCYCLER_BLOCK_ENTITY, (be, side) -> {
             GeocyclerFluidTank tank = be.getTankForFace(side);
             return tank == null ? null : GeocyclerTankHandler.of(tank);

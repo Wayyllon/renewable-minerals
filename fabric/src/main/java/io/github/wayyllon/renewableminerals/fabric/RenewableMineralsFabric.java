@@ -12,7 +12,7 @@ public class RenewableMineralsFabric implements ModInitializer {
     public void onInitialize() {
         RenewableMinerals.init("Fabric");
         RMContent.registerAll();
-        // Pipes can fill the fuel tank (back) and the additive tank (left/right); nothing can be extracted.
+        // Pipes can fill the additive tank (back/left/right); nothing can be extracted.
         GeocyclerTankStorage.register(RMContent.GEOCYCLER_BLOCK_ENTITY);
         // Geocycling recipes are server-only by default; the client needs them for the recipe selector.
         RecipeSynchronization.synchronizeRecipeSerializer(GeocyclingRecipe.SERIALIZER);
